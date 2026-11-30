@@ -1,0 +1,185 @@
+import { GlyphForgeDesktopAPI } from '../types/studio';
+
+function getElectronApi(): GlyphForgeDesktopAPI | undefined {
+  return typeof window !== 'undefined' ? window.glyphForgeAPI : undefined;
+}
+
+export function isElectronEnv(): boolean {
+  return Boolean(getElectronApi()?.isElectron);
+}
+
+export async function minimizeWindow(): Promise<void> {
+  await getElectronApi()?.window.minimize();
+}
+
+export async function toggleMaximizeWindow(): Promise<boolean> {
+  const api = getElectronApi();
+  if (!api) return false;
+  return api.window.toggleMaximize();
+}
+
+export async function closeWindow(): Promise<void> {
+  await getElectronApi()?.window.close();
+}
+
+export async function isWindowMaximized(): Promise<boolean> {
+  const api = getElectronApi();
+  if (!api) return false;
+  return api.window.isMaximized();
+}
+
+export function subscribeWindowMaximized(cb: (isMax: boolean) => void): () => void {
+  const api = getElectronApi();
+  if (!api) return () => {};
+  return api.window.onMaximizedChanged(cb);
+}
+
+function triggerWebDownload(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function openImageDialog(): Promise<{
+  canceled: boolean;
+  fileName?: string;
+  dataUrl?: string;
+}> {
+  const api = getElectronApi();
+  if (api) {
+    return api.dialog.openImage();
+  }
+
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.png,.jpg,.jpeg,.webp,.bmp,image/*';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) {
+        resolve({ canceled: true });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        resolve({
+          canceled: false,
+          fileName: file.name,
+          dataUrl: String(reader.result || ''),
+        });
+      };
+      reader.onerror = () => resolve({ canceled: true });
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  });
+}
+
+export async function savePngFile(
+  defaultName: string,
+  dataUrl: string
+): Promise<{ canceled: boolean; filePath?: string }> {
+  const api = getElectronApi();
+  if (api) {
+    return api.dialog.savePng({ defaultName, dataUrl });
+  }
+  const res = await fetch(dataUrl);
+  const blob = await res.blob();
+  triggerWebDownload(blob, defaultName);
+  return { canceled: false, filePath: defaultName };
+}
+
+export async function saveTextFile(
+  defaultName: string,
+  content: string,
+  extension: string,
+  filterName: string
+): Promise<{ canceled: boolean; filePath?: string }> {
+  const api = getElectronApi();
+  if (api) {
+    return api.dialog.saveText({ defaultName, content, extension, filterName });
+  }
+  const mime =
+    extension === 'svg'
+      ? 'image/svg+xml;charset=utf-8'
+      : extension === 'json'
+        ? 'application/json;charset=utf-8'
+        : 'text/plain;charset=utf-8';
+  const blob = new Blob([content], { type: mime });
+  triggerWebDownload(blob, defaultName);
+  return { canceled: false, filePath: defaultName };
+}
+
+export async function loadJsonFile(): Promise<{
+  canceled: boolean;
+  fileName?: string;
+  content?: string;
+}> {
+  const api = getElectronApi();
+  if (api) {
+    return api.dialog.loadJson();
+  }
+
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) {
+        resolve({ canceled: true });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        resolve({
+          canceled: false,
+          fileName: file.name,
+          content: String(reader.result || ''),
+        });
+      };
+      reader.onerror = () => resolve({ canceled: true });
+      reader.readAsText(file, 'utf-8');
+    };
+    input.click();
+  });
+}
+
+export async function copyPngToClipboard(dataUrl: string): Promise<boolean> {
+  const api = getElectronApi();
+  if (api) {
+    const res = await api.clipboard.copyPng(dataUrl);
+    return res.ok;
+  }
+
+  try {
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    if (navigator.clipboard && 'ClipboardItem' in window) {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  const api = getElectronApi();
+  if (api) {
+    const res = await api.clipboard.copyText(text);
+    return res.ok;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}

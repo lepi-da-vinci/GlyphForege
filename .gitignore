@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Build & Release Outputs
+dist/
+release/
+
+# Logs & OS Artifacts
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Local reference media (not part of app source)
+WhatsApp Video*.mp4
