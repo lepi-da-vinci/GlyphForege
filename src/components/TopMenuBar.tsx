@@ -17,6 +17,7 @@ import {
   PanelLeft,
   PanelRight,
   Redo2,
+  RefreshCw,
   RotateCcw,
   Save,
   Sparkles,
@@ -43,6 +44,10 @@ interface TopMenuBarProps {
   isCompareActive: boolean;
   leftOpen: boolean;
   rightOpen: boolean;
+  availableUpdateVersion?: string;
+  isCheckingUpdate?: boolean;
+  onCheckForUpdates: () => void;
+  onOpenUpdateModal: () => void;
   onToggleLeft: () => void;
   onToggleRight: () => void;
   onApplyViralBlend: () => void;
@@ -75,6 +80,10 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
   isCompareActive,
   leftOpen,
   rightOpen,
+  availableUpdateVersion,
+  isCheckingUpdate,
+  onCheckForUpdates,
+  onOpenUpdateModal,
   onToggleLeft,
   onToggleRight,
   onApplyViralBlend,
@@ -218,6 +227,12 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
                 onClick={() => run(onExportWebm)}
               />
               <div className="my-1 border-t border-[var(--border-subtle)]" />
+              <MenuItem
+                icon={<RefreshCw className="w-3.5 h-3.5" />}
+                label={isCheckingUpdate ? 'Checking Updates...' : 'Check for Updates...'}
+                disabled={isCheckingUpdate}
+                onClick={() => run(onCheckForUpdates)}
+              />
               <MenuItem
                 icon={<RotateCcw className="w-3.5 h-3.5" />}
                 label="Reset Studio"
@@ -418,8 +433,20 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
         </div>
       </div>
 
-      {/* Right: Sidebar Toggles, Undo/Redo, Native Electron Window Controls */}
+      {/* Right: Update Pill, Sidebar Toggles, Undo/Redo, Native Electron Window Controls */}
       <div className="flex items-center gap-1 app-no-drag">
+        {availableUpdateVersion && (
+          <button
+            type="button"
+            onClick={onOpenUpdateModal}
+            title={`New GlyphForge v${availableUpdateVersion} available — click to update`}
+            className="h-[24px] px-2 mr-1 rounded-[var(--radius-ui)] bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/60 text-emerald-300 font-mono text-[10px] font-bold flex items-center gap-1 transition-colors"
+          >
+            <Download className="w-3 h-3" />
+            v{availableUpdateVersion}
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onUndo}

@@ -1,6 +1,154 @@
-const { app, BrowserWindow, ipcMain, dialog, clipboard, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, clipboard, nativeImage, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const https = require('https');
+const { spawn } = require('child_process');
+
+const GITHUB_OWNER = 'lepi-da-vinci';
+const GITHUB_REPO = 'GlyphForege';
+const RELEASES_LATEST_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+const ALLOWED_DOWNLOAD_HOSTS = new Set([
+  'github.com',
+  'api.github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+]);
+
+function parseSemver(v) {
+  const clean = String(v || '')
+    .trim()
+    .replace(/^v/i, '')
+    .split('-')[0];
+  const parts = clean.split('.').map((n) => parseInt(n, 10) || 0);
+  return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
+}
+
+function isNewerVersion(remoteVer, localVer) {
+  const r = parseSemver(remoteVer);
+  const l = parseSemver(localVer);
+  for (let i = 0; i < 3; i++) {
+    if (r[i] > l[i]) return true;
+    if (r[i] < l[i]) return false;
+  }
+  return false;
+}
+
+function fetchJson(url) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(
+      url,
+      {
+        headers: {
+          'User-Agent': `GlyphForge/${app.getVersion()}`,
+          Accept: 'application/vnd.github+json',
+        },
+        timeout: 12000,
+      },
+      (res) => {
+        if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          fetchJson(res.headers.location).then(resolve, reject);
+          return;
+        }
+        if (res.statusCode !== 200) {
+          res.resume();
+          reject(new Error(`GitHub API HTTP ${res.statusCode}`));
+          return;
+        }
+        let body = '';
+        res.setEncoding('utf-8');
+        res.on('data', (chunk) => (body += chunk));
+        res.on('end', () => {
+          try {
+            resolve(JSON.parse(body));
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+    );
+    req.on('timeout', () => {
+      req.destroy(new Error('Update check timed out.'));
+    });
+    req.on('error', reject);
+  });
+}
+
+function downloadFileWithRedirects(url, destPath, onProgress, redirectsLeft = 5) {
+  return new Promise((resolve, reject) => {
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      reject(new Error('Invalid download URL.'));
+      return;
+    }
+
+    if (parsedUrl.protocol !== 'https:' || !ALLOWED_DOWNLOAD_HOSTS.has(parsedUrl.hostname)) {
+      reject(new Error(`Blocked untrusted download host: ${parsedUrl.hostname}`));
+      return;
+    }
+
+    const req = https.get(
+      url,
+      {
+        headers: { 'User-Agent': `GlyphForge/${app.getVersion()}` },
+      },
+      (res) => {
+        if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          if (redirectsLeft <= 0) {
+            reject(new Error('Too many redirects while downloading update.'));
+            return;
+          }
+          downloadFileWithRedirects(res.headers.location, destPath, onProgress, redirectsLeft - 1).then(
+            resolve,
+            reject
+          );
+          return;
+        }
+
+        if (res.statusCode !== 200) {
+          res.resume();
+          reject(new Error(`Download failed (HTTP ${res.statusCode})`));
+          return;
+        }
+
+        const totalBytes = parseInt(res.headers['content-length'] || '0', 10) || 0;
+        let downloadedBytes = 0;
+        let lastSentPct = -1;
+
+        const fileStream = fs.createWriteStream(destPath);
+        res.on('data', (chunk) => {
+          downloadedBytes += chunk.length;
+          const percent =
+            totalBytes > 0 ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100)) : 0;
+          if (percent !== lastSentPct) {
+            lastSentPct = percent;
+            onProgress({ percent, downloadedBytes, totalBytes });
+          }
+        });
+
+        res.pipe(fileStream);
+
+        fileStream.on('finish', () => {
+          fileStream.close(() => resolve(destPath));
+        });
+
+        fileStream.on('error', (err) => {
+          fs.unlink(destPath, () => {});
+          reject(err);
+        });
+      }
+    );
+
+    req.on('error', (err) => {
+      fs.unlink(destPath, () => {});
+      reject(err);
+    });
+  });
+}
 
 const isDev =
   process.argv.includes('--dev') ||
@@ -219,6 +367,86 @@ ipcMain.handle('clipboard:copyPng', (_event, dataUrl) => {
 
 ipcMain.handle('clipboard:copyText', (_event, text) => {
   clipboard.writeText(text);
+  return { ok: true };
+});
+
+// Auto-Update Notifier & 1-Click Windows Installer IPC
+ipcMain.handle('updater:getVersion', () => app.getVersion());
+
+ipcMain.handle('updater:check', async () => {
+  const currentVersion = app.getVersion();
+  try {
+    const release = await fetchJson(RELEASES_LATEST_URL);
+    const latestTag = String(release.tag_name || '').trim();
+    const latestVersion = latestTag.replace(/^v/i, '');
+    const assets = Array.isArray(release.assets) ? release.assets : [];
+    const setupAsset =
+      assets.find((a) => /setup.*\.exe$/i.test(a.name || '')) ||
+      assets.find((a) => /\.exe$/i.test(a.name || ''));
+
+    const updateAvailable = latestVersion ? isNewerVersion(latestVersion, currentVersion) : false;
+
+    return {
+      status: updateAvailable ? 'available' : 'up-to-date',
+      currentVersion,
+      latestVersion: latestVersion || currentVersion,
+      releaseName: release.name || `GlyphForge ${latestTag}`,
+      releaseNotes: String(release.body || '').slice(0, 2000),
+      releaseUrl:
+        release.html_url || `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases`,
+      installerUrl: setupAsset?.browser_download_url || '',
+      installerName: setupAsset?.name || '',
+      installerSize: setupAsset?.size || 0,
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      currentVersion,
+      latestVersion: currentVersion,
+      error: err instanceof Error ? err.message : 'Unable to reach GitHub Releases.',
+    };
+  }
+});
+
+ipcMain.handle('updater:downloadAndInstall', async (_event, { installerUrl, installerName }) => {
+  if (!installerUrl) {
+    return { ok: false, error: 'No Windows installer URL available for this release.' };
+  }
+  const safeName = path.basename(installerName || 'GlyphForge-Setup.exe').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const destPath = path.join(os.tmpdir(), safeName);
+
+  try {
+    await downloadFileWithRedirects(installerUrl, destPath, (progress) => {
+      mainWindow?.webContents.send('updater:progress', progress);
+    });
+
+    // Launch NSIS installer detached and exit current instance so Windows updates files cleanly
+    const child = spawn(destPath, [], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false,
+    });
+    child.unref();
+
+    setTimeout(() => {
+      app.quit();
+    }, 600);
+
+    return { ok: true, filePath: destPath };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Failed to download update installer.',
+    };
+  }
+});
+
+ipcMain.handle('updater:openReleasePage', async (_event, url) => {
+  const target =
+    typeof url === 'string' && url.startsWith(`https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`)
+      ? url
+      : `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases`;
+  await shell.openExternal(target);
   return { ok: true };
 });
 

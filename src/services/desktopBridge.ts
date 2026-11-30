@@ -1,4 +1,8 @@
-import { GlyphForgeDesktopAPI } from '../types/studio';
+import {
+  GlyphForgeDesktopAPI,
+  UpdateCheckResult,
+  UpdateDownloadProgress,
+} from '../types/studio';
 
 function getElectronApi(): GlyphForgeDesktopAPI | undefined {
   return typeof window !== 'undefined' ? window.glyphForgeAPI : undefined;
@@ -215,4 +219,58 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export async function getAppVersion(): Promise<string> {
+  const api = getElectronApi();
+  if (api?.updater) {
+    return api.updater.getVersion();
+  }
+  return '2.0.0';
+}
+
+export async function checkForAppUpdates(): Promise<UpdateCheckResult> {
+  const api = getElectronApi();
+  if (api?.updater) {
+    return api.updater.check();
+  }
+  return {
+    status: 'up-to-date',
+    currentVersion: '2.0.0',
+    latestVersion: '2.0.0',
+    releaseUrl: 'https://github.com/lepi-da-vinci/GlyphForege/releases',
+  };
+}
+
+export async function downloadAndInstallUpdate(
+  installerUrl: string,
+  installerName: string
+): Promise<{ ok: boolean; error?: string }> {
+  const api = getElectronApi();
+  if (api?.updater) {
+    return api.updater.downloadAndInstall({ installerUrl, installerName });
+  }
+  window.open(installerUrl, '_blank', 'noopener,noreferrer');
+  return { ok: true };
+}
+
+export async function openReleasePage(url?: string): Promise<void> {
+  const api = getElectronApi();
+  if (api?.updater) {
+    await api.updater.openReleasePage(url);
+    return;
+  }
+  window.open(
+    url || 'https://github.com/lepi-da-vinci/GlyphForege/releases',
+    '_blank',
+    'noopener,noreferrer'
+  );
+}
+
+export function subscribeUpdateProgress(
+  cb: (progress: UpdateDownloadProgress) => void
+): () => void {
+  const api = getElectronApi();
+  if (!api?.updater) return () => {};
+  return api.updater.onProgress(cb);
 }

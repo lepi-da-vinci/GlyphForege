@@ -4,6 +4,7 @@ import { DocumentTabs } from './components/DocumentTabs';
 import { LeftSidebar } from './components/LeftSidebar/LeftSidebar';
 import { RightSidebar } from './components/RightSidebar/RightSidebar';
 import { TopMenuBar } from './components/TopMenuBar';
+import { UpdateModal } from './components/UpdateModal';
 import { parseImportedPaletteJson } from './engine/colorEngine';
 import { hasAnyAnimatedVisibleLayer, LayerCompositor } from './engine/compositor';
 import {
@@ -14,16 +15,25 @@ import {
   recordCanvasWebm,
 } from './engine/exporter';
 import {
+  checkForAppUpdates,
   copyPngToClipboard,
   copyTextToClipboard,
+  downloadAndInstallUpdate,
   loadJsonFile,
   openImageDialog,
+  openReleasePage,
   saveBinaryFile,
   savePngFile,
   saveTextFile,
+  subscribeUpdateProgress,
 } from './services/desktopBridge';
 import { decodeDataUrlToAsset, useStudioStore } from './store/useStudioStore';
-import { ExportFormat, RenderMetrics } from './types/studio';
+import {
+  ExportFormat,
+  RenderMetrics,
+  UpdateCheckResult,
+  UpdateDownloadProgress,
+} from './types/studio';
 
 function makeTimestamp(): string {
   const now = new Date();
@@ -76,6 +86,14 @@ export const App: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
+  // Auto-Update Notifier State
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [isDownloadingUpdate, setIsDownloadingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateDownloadProgress | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
   const fitRequestRef = useRef<(() => void) | null>(null);
   const zoomStepRef = useRef<((factor: number) => void) | null>(null);
   const zoomActualRef = useRef<(() => void) | null>(null);
@@ -85,6 +103,56 @@ export const App: React.FC = () => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
+
+  // --- Auto-Update Checker (Silent on startup + Manual check from menu) ---
+  const runUpdateCheck = useCallback(
+    async (silent: boolean) => {
+      setIsCheckingUpdate(true);
+      setUpdateError(null);
+      try {
+        const result = await checkForAppUpdates();
+        if (result.status === 'available') {
+          setUpdateInfo(result);
+          setUpdateModalOpen(true);
+        } else if (!silent) {
+          if (result.status === 'up-to-date') {
+            showToast(`GlyphForge v${result.currentVersion} is already up to date!`);
+          } else {
+            showToast(result.error || 'Unable to check for updates right now.');
+          }
+        }
+      } finally {
+        setIsCheckingUpdate(false);
+      }
+    },
+    [showToast]
+  );
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      runUpdateCheck(true);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [runUpdateCheck]);
+
+  useEffect(() => {
+    return subscribeUpdateProgress((prog) => setUpdateProgress(prog));
+  }, []);
+
+  const handleDownloadAndInstallUpdate = useCallback(async () => {
+    if (!updateInfo?.installerUrl) return;
+    setIsDownloadingUpdate(true);
+    setUpdateError(null);
+    setUpdateProgress({ percent: 0, downloadedBytes: 0, totalBytes: updateInfo.installerSize ?? 0 });
+    const res = await downloadAndInstallUpdate(
+      updateInfo.installerUrl,
+      updateInfo.installerName || `GlyphForge-Setup-${updateInfo.latestVersion}.exe`
+    );
+    if (!res.ok) {
+      setIsDownloadingUpdate(false);
+      setUpdateError(res.error || 'Failed to download installer.');
+    }
+  }, [updateInfo]);
 
   const getCompositor = useCallback(() => {
     if (!compositorRef.current) {
@@ -514,6 +582,12 @@ export const App: React.FC = () => {
         isCompareActive={isCompareActive}
         leftOpen={leftOpen}
         rightOpen={rightOpen}
+        availableUpdateVersion={
+          updateInfo?.status === 'available' ? updateInfo.latestVersion : undefined
+        }
+        isCheckingUpdate={isCheckingUpdate}
+        onCheckForUpdates={() => runUpdateCheck(false)}
+        onOpenUpdateModal={() => setUpdateModalOpen(true)}
         onToggleLeft={() => setLeftOpen((v) => !v)}
         onToggleRight={() => setRightOpen((v) => !v)}
         onApplyViralBlend={() => {
@@ -687,6 +761,19 @@ export const App: React.FC = () => {
           <div className="fixed bottom-11 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-[var(--bg-panel)] text-[var(--text-primary)] border border-[var(--accent)] rounded-[var(--radius-ui)] shadow-2xl font-mono text-[11px] pointer-events-none">
             {toast}
           </div>
+        )}
+
+        {/* Auto-Update Notification Modal */}
+        {updateModalOpen && updateInfo?.status === 'available' && (
+          <UpdateModal
+            updateInfo={updateInfo}
+            isDownloading={isDownloadingUpdate}
+            progress={updateProgress}
+            errorMsg={updateError}
+            onDownloadAndInstall={handleDownloadAndInstallUpdate}
+            onOpenReleasePage={() => openReleasePage(updateInfo.releaseUrl)}
+            onClose={() => setUpdateModalOpen(false)}
+          />
         )}
       </div>
     </div>

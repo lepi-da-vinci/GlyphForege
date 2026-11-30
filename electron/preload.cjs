@@ -24,4 +24,15 @@ contextBridge.exposeInMainWorld('glyphForgeAPI', {
     copyPng: (dataUrl) => ipcRenderer.invoke('clipboard:copyPng', dataUrl),
     copyText: (text) => ipcRenderer.invoke('clipboard:copyText', text),
   },
+  updater: {
+    getVersion: () => ipcRenderer.invoke('updater:getVersion'),
+    check: () => ipcRenderer.invoke('updater:check'),
+    downloadAndInstall: (payload) => ipcRenderer.invoke('updater:downloadAndInstall', payload),
+    openReleasePage: (url) => ipcRenderer.invoke('updater:openReleasePage', url),
+    onProgress: (callback) => {
+      const listener = (_event, progress) => callback(progress);
+      ipcRenderer.on('updater:progress', listener);
+      return () => ipcRenderer.removeListener('updater:progress', listener);
+    },
+  },
 });

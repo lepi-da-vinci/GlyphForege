@@ -399,6 +399,25 @@ export interface RenderMetrics {
   isAnimated: boolean;
 }
 
+export interface UpdateCheckResult {
+  status: 'available' | 'up-to-date' | 'error';
+  currentVersion: string;
+  latestVersion: string;
+  releaseName?: string;
+  releaseNotes?: string;
+  releaseUrl?: string;
+  installerUrl?: string;
+  installerName?: string;
+  installerSize?: number;
+  error?: string;
+}
+
+export interface UpdateDownloadProgress {
+  percent: number;
+  downloadedBytes: number;
+  totalBytes: number;
+}
+
 export interface GlyphForgeDesktopAPI {
   isElectron: boolean;
   window: {
@@ -440,6 +459,16 @@ export interface GlyphForgeDesktopAPI {
   clipboard: {
     copyPng: (dataUrl: string) => Promise<{ ok: boolean }>;
     copyText: (text: string) => Promise<{ ok: boolean }>;
+  };
+  updater: {
+    getVersion: () => Promise<string>;
+    check: () => Promise<UpdateCheckResult>;
+    downloadAndInstall: (payload: {
+      installerUrl: string;
+      installerName: string;
+    }) => Promise<{ ok: boolean; filePath?: string; error?: string }>;
+    openReleasePage: (url?: string) => Promise<{ ok: boolean }>;
+    onProgress: (callback: (progress: UpdateDownloadProgress) => void) => () => void;
   };
 }
 
