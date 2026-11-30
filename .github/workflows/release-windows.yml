@@ -34,6 +34,7 @@ jobs:
       - name: Build Windows NSIS Installer & Portable EXE
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          EP_DRAFT: false
         run: npm run dist:win
 
       - name: Upload Build Artifacts
