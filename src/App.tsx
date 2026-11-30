@@ -1,27 +1,29 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CanvasViewport } from './components/CanvasViewport';
-import { ControlSidebar } from './components/Sidebar/ControlSidebar';
-import { ToolRail } from './components/ToolRail';
+import { DocumentTabs } from './components/DocumentTabs';
+import { LeftSidebar } from './components/LeftSidebar/LeftSidebar';
+import { RightSidebar } from './components/RightSidebar/RightSidebar';
 import { TopMenuBar } from './components/TopMenuBar';
-import { AsciiRenderEngine } from './engine/asciiRenderer';
-import { parseImportedPaletteJson } from './engine/mathFilters';
-import { getSampleArtwork } from './engine/sampleGenerator';
+import { parseImportedPaletteJson } from './engine/colorEngine';
+import { hasAnyAnimatedVisibleLayer, LayerCompositor } from './engine/compositor';
+import {
+  exportCompositedJpeg,
+  exportCompositedPng,
+  exportRawAsciiText,
+  exportVectorSvg,
+  recordCanvasWebm,
+} from './engine/exporter';
 import {
   copyPngToClipboard,
   copyTextToClipboard,
   loadJsonFile,
   openImageDialog,
+  saveBinaryFile,
   savePngFile,
   saveTextFile,
 } from './services/desktopBridge';
-import { useStudioStore } from './store/useStudioStore';
-import {
-  ExportFormat,
-  RenderMetrics,
-  SampleArtId,
-  SourceImageInfo,
-  ViewportTool,
-} from './types/studio';
+import { decodeDataUrlToAsset, useStudioStore } from './store/useStudioStore';
+import { ExportFormat, RenderMetrics } from './types/studio';
 
 function makeTimestamp(): string {
   const now = new Date();
@@ -29,34 +31,46 @@ function makeTimestamp(): string {
   return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
 }
 
-function sanitizeFileName(name: string): string {
+function sanitizeName(name: string): string {
   return name.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'GlyphForge';
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error(`Failed to read ${file.name}`));
+    reader.readAsDataURL(file);
+  });
 }
 
 export const App: React.FC = () => {
   const store = useStudioStore();
-  const engineRef = useRef<AsciiRenderEngine | null>(null);
+  const compositorRef = useRef<LayerCompositor | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rafRef = useRef<number | null>(null);
+  const timeRef = useRef(0);
 
-  const [source, setSource] = useState<SourceImageInfo>(() =>
-    getSampleArtwork('crowned-skull')
-  );
-  const [exportFormat, setExportFormat] = useState<ExportFormat>('png');
   const [metrics, setMetrics] = useState<RenderMetrics>({
-    cols: 100,
-    rows: 79,
-    canvasWidth: 1200,
-    canvasHeight: 1580,
+    canvasWidth: 768,
+    canvasHeight: 1014,
     renderMs: 0,
+    fps: 60,
+    activeLayers: 2,
+    isAnimated: false,
   });
 
-  // Viewport State
-  const [activeTool, setActiveTool] = useState<ViewportTool>('pan');
-  const [zoom, setZoom] = useState(0.5);
-  const [panX, setPanX] = useState(0);
-  const [panY, setPanY] = useState(0);
+  // Layout & Compare State
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [isCompareActive, setIsCompareActive] = useState(false);
   const [compareSplit, setCompareSplit] = useState(0.5);
+
+  // Export Settings
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('png');
+  const [jpegQuality, setJpegQuality] = useState(92);
+  const [exportScale, setExportScale] = useState(1.5);
+  const [webmDuration, setWebmDuration] = useState(5);
+  const [recordingProgress, setRecordingProgress] = useState<number | null>(null);
 
   // Toast Notification
   const [toast, setToast] = useState<string | null>(null);
@@ -66,285 +80,458 @@ export const App: React.FC = () => {
   const zoomStepRef = useRef<((factor: number) => void) | null>(null);
   const zoomActualRef = useRef<(() => void) | null>(null);
 
-  const showToast = useCallback((message: string) => {
-    setToast(message);
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
 
-  // Ensure engine singleton
-  const getEngine = useCallback(() => {
-    if (!engineRef.current) {
-      engineRef.current = new AsciiRenderEngine();
+  const getCompositor = useCallback(() => {
+    if (!compositorRef.current) {
+      compositorRef.current = new LayerCompositor();
     }
-    return engineRef.current;
+    return compositorRef.current;
   }, []);
 
-  // Coalesced 60 FPS Render Effect
+  // Live Render Loop for Active Project Tab
   useEffect(() => {
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-    }
-    rafRef.current = requestAnimationFrame(() => {
-      rafRef.current = null;
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const result = getEngine().renderToCanvas(canvas, source, store.config);
-      setMetrics(result);
-    });
+    const animated = hasAnyAnimatedVisibleLayer(store.doc);
+    let rafId = 0;
+    let debounceTimer: number | null = null;
+    let cancelled = false;
 
-    return () => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
+    const renderFrame = (ts: number) => {
+      if (cancelled) return;
+      timeRef.current = ts;
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const res = getCompositor().renderToCanvas(
+          canvas,
+          store.activeProject.assets,
+          store.activeProject.primaryAssetId,
+          store.doc,
+          ts
+        );
+        setMetrics(res);
+      }
+      if (animated) {
+        rafId = requestAnimationFrame(renderFrame);
       }
     };
-  }, [source, store.config, getEngine]);
 
-  // Re-render once bundled web fonts finish loading so glyph atlas uses exact typography
+    const isHeavyActive =
+      !animated &&
+      (store.activeLayer.effectType === 'voronoi' ||
+        store.activeLayer.effectType === 'pixel-sort');
+
+    if (animated) {
+      rafId = requestAnimationFrame(renderFrame);
+    } else if (isHeavyActive) {
+      debounceTimer = window.setTimeout(() => {
+        rafId = requestAnimationFrame(renderFrame);
+      }, 35);
+    } else {
+      rafId = requestAnimationFrame(renderFrame);
+    }
+
+    return () => {
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+    };
+  }, [
+    store.activeProject.assets,
+    store.activeProject.primaryAssetId,
+    store.doc,
+    store.activeLayer.effectType,
+    getCompositor,
+  ]);
+
+  // Re-render once bundled fonts finish loading
   useEffect(() => {
     let active = true;
     document.fonts?.ready.then(() => {
       if (!active || !canvasRef.current) return;
-      const result = getEngine().renderToCanvas(canvasRef.current, source, store.config);
-      setMetrics(result);
+      const res = getCompositor().renderToCanvas(
+        canvasRef.current,
+        store.activeProject.assets,
+        store.activeProject.primaryAssetId,
+        store.doc,
+        timeRef.current
+      );
+      setMetrics(res);
     });
     return () => {
       active = false;
     };
-  }, [getEngine, source, store.config]);
+  }, [
+    getCompositor,
+    store.activeProject.assets,
+    store.activeProject.primaryAssetId,
+    store.doc,
+  ]);
 
-  const loadImageFromDataUrl = useCallback(
-    (dataUrl: string, fileName: string) => {
-      const img = new Image();
-      img.onload = () => {
-        setSource({
-          kind: 'file',
-          name: fileName,
-          width: img.naturalWidth || img.width,
-          height: img.naturalHeight || img.height,
-          image: img,
-        });
-        showToast(`Loaded ${fileName} (${img.naturalWidth}×${img.naturalHeight})`);
-      };
-      img.onerror = () => {
-        showToast('Failed to decode image file.');
-      };
-      img.src = dataUrl;
-    },
-    [showToast]
-  );
+  // --- Multi-Image & Multi-Tab Import ---
+  const handleAddImagesToProject = useCallback(async () => {
+    const res = await openImageDialog(true);
+    if (res.canceled) return;
+    const rawFiles =
+      res.files && res.files.length > 0
+        ? res.files
+        : res.dataUrl && res.fileName
+          ? [{ fileName: res.fileName, dataUrl: res.dataUrl }]
+          : [];
+    if (rawFiles.length === 0) return;
 
-  const handleOpenImage = useCallback(async () => {
-    const res = await openImageDialog();
-    if (!res.canceled && res.dataUrl && res.fileName) {
-      loadImageFromDataUrl(res.dataUrl, res.fileName);
+    try {
+      const assets = await Promise.all(
+        rawFiles.map((f) => decodeDataUrlToAsset(f.dataUrl, f.fileName))
+      );
+      store.addAssetsToActiveProject(assets, 'layer');
+      showToast(
+        assets.length === 1
+          ? `Added "${assets[0].name}" as a new layer`
+          : `Added ${assets.length} images as new blended layers`
+      );
+    } catch {
+      showToast('Failed to decode one or more image files.');
     }
-  }, [loadImageFromDataUrl]);
+  }, [store, showToast]);
 
-  const handleDropImageFile = useCallback(
-    (file: File) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          loadImageFromDataUrl(reader.result, file.name);
+  const handleOpenImageInNewTab = useCallback(async () => {
+    const res = await openImageDialog(true);
+    if (res.canceled) return;
+    const rawFiles =
+      res.files && res.files.length > 0
+        ? res.files
+        : res.dataUrl && res.fileName
+          ? [{ fileName: res.fileName, dataUrl: res.dataUrl }]
+          : [];
+    if (rawFiles.length === 0) return;
+
+    try {
+      for (const f of rawFiles) {
+        const asset = await decodeDataUrlToAsset(f.dataUrl, f.fileName);
+        store.createNewProject(asset);
+      }
+      showToast(
+        rawFiles.length === 1
+          ? `Opened "${rawFiles[0].fileName}" in a new project tab`
+          : `Opened ${rawFiles.length} new project tabs`
+      );
+    } catch {
+      showToast('Failed to open image in new tab.');
+    }
+  }, [store, showToast]);
+
+  const handleDropImageFiles = useCallback(
+    async (files: File[], openInNewTab = false) => {
+      if (files.length === 0) return;
+      try {
+        const assets = await Promise.all(
+          files.map(async (f) => {
+            const url = await readFileAsDataUrl(f);
+            return decodeDataUrlToAsset(url, f.name);
+          })
+        );
+        if (openInNewTab) {
+          for (const a of assets) {
+            store.createNewProject(a);
+          }
+          showToast(`Opened ${assets.length} image(s) in new project tab(s)`);
+        } else {
+          store.addAssetsToActiveProject(assets, 'layer');
+          showToast(
+            assets.length === 1
+              ? `Stacked "${assets[0].name}" as a new layer`
+              : `Stacked ${assets.length} images as new layers`
+          );
         }
-      };
-      reader.readAsDataURL(file);
+      } catch {
+        showToast('Failed to import dropped image(s).');
+      }
     },
-    [loadImageFromDataUrl]
+    [store, showToast]
   );
 
-  const handleSelectSample = useCallback(
-    (id: SampleArtId) => {
-      const sample = getSampleArtwork(id);
-      setSource(sample);
-    },
-    []
-  );
+  // --- Save & Open Full .gforge Multi-Image Project ---
+  const handleSaveProject = useCallback(async () => {
+    try {
+      const content = store.serializeActiveProject();
+      const name = `${sanitizeName(store.activeProject.title)}.gforge`;
+      const res = await saveTextFile(name, content, 'gforge', 'GlyphForge Project');
+      if (!res.canceled) showToast(`Saved project ${name}`);
+    } catch {
+      showToast('Failed to save project.');
+    }
+  }, [store, showToast]);
 
-  // --- Exports & Clipboard ---
+  const handleOpenProject = useCallback(async () => {
+    const res = await loadJsonFile('project');
+    if (res.canceled || !res.content) return;
+    try {
+      const title = await store.loadSerializedProject(res.content);
+      showToast(`Opened project "${title}" in new tab`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Invalid .gforge project file.');
+    }
+  }, [store, showToast]);
+
+  // --- Multi-Format Exports ---
   const handleExportPng = useCallback(async () => {
     try {
-      const dataUrl = getEngine().exportPngDataUrl(source, store.config, 2);
-      const base = sanitizeFileName(store.config.presetName);
-      const defaultName = `${base}_ASCII_${makeTimestamp()}.png`;
-      const res = await savePngFile(defaultName, dataUrl);
-      if (!res.canceled) {
-        showToast(`Exported ${defaultName}`);
-      }
+      const dataUrl = exportCompositedPng(
+        store.activeProject.assets,
+        store.activeProject.primaryAssetId,
+        store.doc,
+        timeRef.current,
+        exportScale
+      );
+      const name = `${sanitizeName(store.activeProject.title)}_${makeTimestamp()}.png`;
+      const res = await savePngFile(name, dataUrl);
+      if (!res.canceled) showToast(`Exported ${name}`);
     } catch {
-      showToast('Failed to export PNG image.');
+      showToast('Failed to export PNG.');
     }
-  }, [getEngine, source, store.config, showToast]);
+  }, [store.activeProject, store.doc, exportScale, showToast]);
 
-  const handleExportTxt = useCallback(async () => {
+  const handleExportJpeg = useCallback(async () => {
     try {
-      const text = getEngine().exportPlainText();
-      const base = sanitizeFileName(store.config.presetName);
-      const defaultName = `${base}_ASCII_${makeTimestamp()}.txt`;
-      const res = await saveTextFile(defaultName, text, 'txt', 'ASCII Text');
-      if (!res.canceled) {
-        showToast(`Exported ${defaultName}`);
-      }
+      const dataUrl = exportCompositedJpeg(
+        store.activeProject.assets,
+        store.activeProject.primaryAssetId,
+        store.doc,
+        timeRef.current,
+        jpegQuality / 100,
+        exportScale
+      );
+      const name = `${sanitizeName(store.activeProject.title)}_${makeTimestamp()}.jpg`;
+      const res = await saveBinaryFile(name, dataUrl, 'jpg', 'JPEG Image', 'image/jpeg');
+      if (!res.canceled) showToast(`Exported ${name}`);
     } catch {
-      showToast('Failed to export TXT file.');
+      showToast('Failed to export JPEG.');
     }
-  }, [getEngine, store.config.presetName, showToast]);
+  }, [store.activeProject, store.doc, jpegQuality, exportScale, showToast]);
 
   const handleExportSvg = useCallback(async () => {
     try {
-      const svg = getEngine().exportSvg(store.config);
-      const base = sanitizeFileName(store.config.presetName);
-      const defaultName = `${base}_ASCII_${makeTimestamp()}.svg`;
-      const res = await saveTextFile(defaultName, svg, 'svg', 'SVG Vector');
-      if (!res.canceled) {
-        showToast(`Exported ${defaultName}`);
-      }
+      const svg = exportVectorSvg(
+        store.activeProject.assets,
+        store.activeProject.primaryAssetId,
+        store.doc,
+        timeRef.current
+      );
+      const name = `${sanitizeName(store.activeProject.title)}_${makeTimestamp()}.svg`;
+      const res = await saveTextFile(name, svg, 'svg', 'SVG Vector');
+      if (!res.canceled) showToast(`Exported Vector SVG: ${name}`);
     } catch {
-      showToast('Failed to export SVG file.');
+      showToast('Failed to export SVG.');
     }
-  }, [getEngine, store.config, showToast]);
+  }, [store.activeProject, store.doc, showToast]);
+
+  const handleExportTxt = useCallback(async () => {
+    try {
+      const txt = exportRawAsciiText(
+        store.activeProject.assets,
+        store.activeProject.primaryAssetId,
+        store.doc
+      );
+      const name = `${sanitizeName(store.activeProject.title)}_${makeTimestamp()}.txt`;
+      const res = await saveTextFile(name, txt, 'txt', 'ASCII Text');
+      if (!res.canceled) showToast(`Exported ${name}`);
+    } catch {
+      showToast('Failed to export TXT.');
+    }
+  }, [store.activeProject, store.doc, showToast]);
+
+  const handleExportWebm = useCallback(async () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    try {
+      setRecordingProgress(0);
+      const dataUrl = await recordCanvasWebm(canvas, webmDuration, 30, (pct) =>
+        setRecordingProgress(pct)
+      );
+      setRecordingProgress(null);
+      const name = `${sanitizeName(store.activeProject.title)}_${makeTimestamp()}.webm`;
+      const res = await saveBinaryFile(name, dataUrl, 'webm', 'WebM Video Loop', 'video/webm');
+      if (!res.canceled) showToast(`Exported ${webmDuration}s loop: ${name}`);
+    } catch (err) {
+      setRecordingProgress(null);
+      showToast(err instanceof Error ? err.message : 'Failed to record WebM.');
+    }
+  }, [store.activeProject.title, webmDuration, showToast]);
 
   const handlePrimaryExport = useCallback(() => {
-    if (exportFormat === 'png') {
-      handleExportPng();
-    } else if (exportFormat === 'txt') {
-      handleExportTxt();
-    } else {
-      handleExportSvg();
-    }
-  }, [exportFormat, handleExportPng, handleExportTxt, handleExportSvg]);
+    if (exportFormat === 'png') handleExportPng();
+    else if (exportFormat === 'jpg') handleExportJpeg();
+    else if (exportFormat === 'svg') handleExportSvg();
+    else if (exportFormat === 'txt') handleExportTxt();
+    else handleExportWebm();
+  }, [
+    exportFormat,
+    handleExportPng,
+    handleExportJpeg,
+    handleExportSvg,
+    handleExportTxt,
+    handleExportWebm,
+  ]);
 
   const handleCopyImage = useCallback(async () => {
-    const dataUrl = getEngine().exportPngDataUrl(source, store.config, 1.5);
+    const dataUrl = exportCompositedPng(
+      store.activeProject.assets,
+      store.activeProject.primaryAssetId,
+      store.doc,
+      timeRef.current,
+      1
+    );
     const ok = await copyPngToClipboard(dataUrl);
-    showToast(ok ? 'Copied PNG image to clipboard!' : 'Clipboard image copy unavailable.');
-  }, [getEngine, source, store.config, showToast]);
+    showToast(ok ? 'Copied PNG image to clipboard!' : 'Clipboard copy unavailable.');
+  }, [store.activeProject, store.doc, showToast]);
 
   const handleCopyText = useCallback(async () => {
-    const text = getEngine().exportPlainText();
-    const ok = await copyTextToClipboard(text);
-    showToast(ok ? 'Copied raw ASCII text to clipboard!' : 'Clipboard text copy unavailable.');
-  }, [getEngine, showToast]);
-
-  // --- Palette JSON Import / Export ---
-  const handleExportPalette = useCallback(async () => {
-    const payload = {
-      name: store.config.color.paletteName,
-      category: store.config.color.paletteCategory,
-      colors: store.config.color.colors.map((c) => c.hex),
-    };
-    const defaultName = `${sanitizeFileName(store.config.color.paletteName)}_palette.json`;
-    const res = await saveTextFile(
-      defaultName,
-      JSON.stringify(payload, null, 2),
-      'json',
-      'Palette JSON'
+    const txt = exportRawAsciiText(
+      store.activeProject.assets,
+      store.activeProject.primaryAssetId,
+      store.doc
     );
-    if (!res.canceled) {
-      showToast(`Saved palette ${defaultName}`);
-    }
-  }, [store.config.color, showToast]);
+    const ok = await copyTextToClipboard(txt);
+    showToast(ok ? 'Copied raw ASCII text to clipboard!' : 'Clipboard text copy unavailable.');
+  }, [store.activeProject, store.doc, showToast]);
+
+  // --- Palette & Custom Preset JSON ---
+  const handleExportPalette = useCallback(async () => {
+    const col = store.activeLayer.colorConfig;
+    const payload = {
+      name: col.paletteName,
+      category: col.paletteCategory,
+      colors: col.colors.map((c) => c.hex),
+    };
+    const name = `${sanitizeName(col.paletteName)}_palette.json`;
+    const res = await saveTextFile(name, JSON.stringify(payload, null, 2), 'json', 'Palette JSON');
+    if (!res.canceled) showToast(`Saved palette ${name}`);
+  }, [store.activeLayer.colorConfig, showToast]);
 
   const handleImportPalette = useCallback(async () => {
-    const res = await loadJsonFile();
+    const res = await loadJsonFile('json');
     if (res.canceled || !res.content) return;
     try {
       const parsed = parseImportedPaletteJson(res.content);
       store.importPaletteColors(parsed.colors, parsed.name);
-      showToast(
-        `Imported "${parsed.name ?? 'Custom Palette'}" (${parsed.colors.length} colors)`
-      );
+      showToast(`Imported palette "${parsed.name ?? 'Custom'}" (${parsed.colors.length} colors)`);
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Invalid palette JSON file.'
-      );
+      showToast(err instanceof Error ? err.message : 'Invalid palette JSON.');
+    }
+  }, [store, showToast]);
+
+  const handleExportPresetJson = useCallback(async () => {
+    const name = `${sanitizeName(store.doc.activePresetName)}_preset.json`;
+    const res = await saveTextFile(
+      name,
+      JSON.stringify(store.doc, null, 2),
+      'json',
+      'GlyphForge Preset JSON'
+    );
+    if (!res.canceled) showToast(`Exported preset ${name}`);
+  }, [store.doc, showToast]);
+
+  const handleImportPresetJson = useCallback(async () => {
+    const res = await loadJsonFile('json');
+    if (res.canceled || !res.content) return;
+    try {
+      const presetName = store.importPresetDocumentJson(res.content);
+      showToast(`Loaded preset "${presetName}"`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Invalid preset JSON.');
     }
   }, [store, showToast]);
 
   // --- Global Keyboard Shortcuts ---
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const isEditingText =
-        e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      const isEditing =
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement;
 
       if (e.ctrlKey || e.metaKey) {
-        const key = e.key.toLowerCase();
-        if (key === 'z' && !e.shiftKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'z' && !e.shiftKey) {
           e.preventDefault();
           store.undo();
-        } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
           e.preventDefault();
           store.redo();
-        } else if (key === 'o') {
+        } else if (k === 'o' && e.shiftKey) {
           e.preventDefault();
-          handleOpenImage();
-        } else if (key === 's') {
+          handleOpenImageInNewTab();
+        } else if (k === 'o') {
+          e.preventDefault();
+          handleAddImagesToProject();
+        } else if (k === 's') {
           e.preventDefault();
           handleExportPng();
-        } else if (key === 'e' && e.shiftKey) {
+        } else if (k === 'e' && e.shiftKey) {
           e.preventDefault();
           handleExportTxt();
-        } else if (key === 'c' && !isEditingText) {
+        } else if (k === 'c' && !isEditing) {
           e.preventDefault();
           handleCopyImage();
-        } else if (key === '0') {
+        } else if (k === '0') {
           e.preventDefault();
           fitRequestRef.current?.();
-        } else if (key === '1') {
+        } else if (k === '1') {
           e.preventDefault();
           zoomActualRef.current?.();
         }
         return;
       }
 
-      if (isEditingText) return;
+      if (isEditing) return;
 
-      if (e.key === 'f' || e.key === 'F') {
-        fitRequestRef.current?.();
-      } else if (e.key === '1') {
-        zoomActualRef.current?.();
-      } else if (e.key === 'h' || e.key === 'H') {
-        setActiveTool('pan');
-      } else if (e.key === 'z' || e.key === 'Z') {
-        setActiveTool('zoom');
-      } else if (e.key === '\\') {
-        setActiveTool((prev) => (prev === 'compare' ? 'pan' : 'compare'));
-      } else if (e.key === 'r' || e.key === 'R') {
-        store.randomizePreset();
-      } else if (e.key === '+' || e.key === '=') {
-        zoomStepRef.current?.(1.2);
-      } else if (e.key === '-') {
-        zoomStepRef.current?.(1 / 1.2);
-      }
+      if (e.key === 'f' || e.key === 'F') fitRequestRef.current?.();
+      else if (e.key === '1') zoomActualRef.current?.();
+      else if (e.key === '\\') setIsCompareActive((v) => !v);
+      else if (e.key === '+' || e.key === '=') zoomStepRef.current?.(1.2);
+      else if (e.key === '-') zoomStepRef.current?.(1 / 1.2);
     };
-
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [store, handleOpenImage, handleExportPng, handleExportTxt, handleCopyImage]);
-
-  const handleZoomPanChange = useCallback((z: number, px: number, py: number) => {
-    setZoom(z);
-    setPanX(px);
-    setPanY(py);
-  }, []);
+  }, [
+    store,
+    handleAddImagesToProject,
+    handleOpenImageInNewTab,
+    handleExportPng,
+    handleExportTxt,
+    handleCopyImage,
+  ]);
 
   return (
-    <div className="w-screen h-screen flex flex-col overflow-hidden bg-[#EFE6DD] border border-[#231919]/20">
-      {/* Top Utility & Custom Window Bar */}
+    <div className="w-screen h-screen flex flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
       <TopMenuBar
-        source={source}
         canUndo={store.canUndo}
         canRedo={store.canRedo}
-        isCompareActive={activeTool === 'compare'}
-        onSelectSample={handleSelectSample}
-        onOpenImage={handleOpenImage}
+        isCompareActive={isCompareActive}
+        leftOpen={leftOpen}
+        rightOpen={rightOpen}
+        onToggleLeft={() => setLeftOpen((v) => !v)}
+        onToggleRight={() => setRightOpen((v) => !v)}
+        onApplyViralBlend={() => {
+          store.applyViralBlendPreset();
+          showToast('Applied 2-Layer Viral ASCII Block Blend!');
+        }}
+        onAddImagesToProject={handleAddImagesToProject}
+        onOpenImageInNewTab={handleOpenImageInNewTab}
+        onSaveProject={handleSaveProject}
+        onOpenProject={handleOpenProject}
         onExportPng={handleExportPng}
-        onExportTxt={handleExportTxt}
+        onExportJpeg={handleExportJpeg}
         onExportSvg={handleExportSvg}
+        onExportTxt={handleExportTxt}
+        onExportWebm={handleExportWebm}
         onResetAll={() => {
           store.resetAll();
-          showToast('Reset all studio parameters to default.');
+          showToast('Reset active project to default.');
         }}
         onUndo={store.undo}
         onRedo={store.redo}
@@ -354,70 +541,150 @@ export const App: React.FC = () => {
         onZoomOut={() => zoomStepRef.current?.(1 / 1.25)}
         onFitScreen={() => fitRequestRef.current?.()}
         onZoomActual={() => zoomActualRef.current?.()}
-        onToggleCompare={() =>
-          setActiveTool((prev) => (prev === 'compare' ? 'pan' : 'compare'))
-        }
+        onToggleCompare={() => setIsCompareActive((v) => !v)}
       />
 
-      {/* Main Split Workspace */}
+      {/* 3-Column Pro Studio Workspace */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
-        <ToolRail
-          activeTool={activeTool}
-          onChangeTool={setActiveTool}
-          onFitScreen={() => fitRequestRef.current?.()}
-          onOpenImage={handleOpenImage}
-          onCopyImage={handleCopyImage}
-        />
+        {leftOpen && (
+          <LeftSidebar
+            assets={store.activeProject.assets}
+            primaryAssetId={store.activeProject.primaryAssetId}
+            layers={store.doc.layers}
+            activeLayer={store.activeLayer}
+            activePresetName={store.doc.activePresetName}
+            customPresets={store.customPresets}
+            onAddImagesDialog={handleAddImagesToProject}
+            onOpenInNewTabDialog={handleOpenImageInNewTab}
+            onDropFiles={(files) => handleDropImageFiles(files, false)}
+            onSetPrimaryAsset={(id) => {
+              store.setPrimaryAsset(id);
+              showToast('Updated canvas base image (other images kept in Project Media)');
+            }}
+            onAddAssetAsLayer={(id) => {
+              store.addAssetAsLayer(id);
+              showToast('Added image as a new blended layer');
+            }}
+            onRemoveAsset={store.removeAssetFromProject}
+            onSelectSample={(id, mode) => {
+              store.addSampleToActiveProject(id, mode);
+              showToast(
+                mode === 'layer'
+                  ? `Stacked sample as new layer`
+                  : `Activated sample (previous images kept in Project Media)`
+              );
+            }}
+            onSelectEffect={store.setActiveEffectType}
+            onSelectLayer={store.selectLayer}
+            onAddLayer={store.addLayer}
+            onDuplicateLayer={store.duplicateLayer}
+            onDeleteLayer={store.deleteLayer}
+            onMoveLayer={store.moveLayer}
+            onToggleVisibility={store.toggleLayerVisibility}
+            onChangeOpacity={store.setLayerOpacity}
+            onChangeBlendMode={store.setLayerBlendMode}
+            onChangeLayerAsset={store.setLayerSourceAsset}
+            onApplyPreset={(preset) => {
+              store.applyPreset(preset);
+              showToast(`Preset: ${preset.name}`);
+            }}
+            onSaveCustomPreset={(name) => {
+              const saved = store.saveCustomPreset(name);
+              showToast(`Saved custom preset "${saved.name}"`);
+            }}
+            onLoadCustomPreset={(cp) => {
+              store.loadCustomPreset(cp);
+              showToast(`Loaded "${cp.name}"`);
+            }}
+            onDeleteCustomPreset={store.deleteCustomPreset}
+            onExportPresetJson={handleExportPresetJson}
+            onImportPresetJson={handleImportPresetJson}
+            onBeginTransaction={store.beginTransaction}
+            onEndTransaction={store.endTransaction}
+          />
+        )}
 
         <CanvasViewport
           canvasRef={canvasRef}
-          source={source}
+          projectId={store.activeProject.id}
+          primaryAsset={store.primaryAsset}
           metrics={metrics}
-          transparentBackground={store.config.ascii.transparentBackground}
-          activeTool={activeTool}
-          zoom={zoom}
-          panX={panX}
-          panY={panY}
+          transparentBackground={store.doc.canvas.transparentBackground}
+          isCompareActive={isCompareActive}
+          zoom={store.activeProject.viewport.zoom}
+          panX={store.activeProject.viewport.panX}
+          panY={store.activeProject.viewport.panY}
+          hasFitted={store.activeProject.viewport.hasFitted}
           compareSplit={compareSplit}
-          onChangeZoomPan={handleZoomPanChange}
+          onChangeZoomPan={store.updateActiveViewport}
           onChangeCompareSplit={setCompareSplit}
           onFitRequestRef={fitRequestRef}
           onZoomStepRef={zoomStepRef}
           onZoomActualRef={zoomActualRef}
-          onDropImageFile={handleDropImageFile}
+          onDropImageFiles={handleDropImageFiles}
+          topSlot={
+            <DocumentTabs
+              projects={store.projects}
+              activeProjectId={store.activeProject.id}
+              onSelectProject={store.selectProject}
+              onCreateNewTab={() => {
+                store.createNewProject();
+                showToast('Created new Project Tab');
+              }}
+              onOpenImageInNewTab={handleOpenImageInNewTab}
+              onDuplicateProject={(id) => {
+                store.duplicateProject(id);
+                showToast('Duplicated Project Tab');
+              }}
+              onCloseProject={store.closeProject}
+              onRenameProject={store.renameProject}
+            />
+          }
         />
 
-        <ControlSidebar
-          config={store.config}
-          exportFormat={exportFormat}
-          onChangeExportFormat={setExportFormat}
-          onExport={handlePrimaryExport}
-          onBeginTransaction={store.beginTransaction}
-          onEndTransaction={store.endTransaction}
-          onSetPresetCategory={store.setPresetCategory}
-          onSetPresetName={store.setPresetByName}
-          onRandomizePreset={store.randomizePreset}
-          onPatchAscii={store.patchAscii}
-          onSetCharacterCategory={store.setCharacterCategory}
-          onSetCharacterSetName={store.setCharacterSetByName}
-          onRandomizeCharacterSet={store.randomizeCharacterSet}
-          onPatchColor={store.patchColor}
-          onSetPaletteCategory={store.setPaletteCategory}
-          onSetPaletteName={store.setPaletteByName}
-          onRandomizePalette={store.randomizePalette}
-          onUpdatePaletteColor={store.updatePaletteColor}
-          onTogglePaletteLock={store.togglePaletteLock}
-          onRemovePaletteColor={store.removePaletteColor}
-          onAddPaletteColor={store.addPaletteColor}
-          onExportPalette={handleExportPalette}
-          onImportPalette={handleImportPalette}
-          onPatchFilters={store.patchFilters}
-          onResetAllFilters={store.resetAllFilters}
-        />
+        {rightOpen && (
+          <RightSidebar
+            activeLayer={store.activeLayer}
+            canvasConfig={store.doc.canvas}
+            postProcess={store.doc.postProcess}
+            exportFormat={exportFormat}
+            jpegQuality={jpegQuality}
+            exportScale={exportScale}
+            webmDuration={webmDuration}
+            recordingProgress={recordingProgress}
+            onPatchEffectSettings={store.patchActiveEffectSettings}
+            onPatchTransform={store.patchActiveLayerTransform}
+            onResetTransform={store.resetActiveLayerTransform}
+            onPatchAdjustments={store.patchActiveAdjustments}
+            onResetAdjustments={store.resetActiveAdjustments}
+            onPatchColor={store.patchActiveColor}
+            onPatchCanvas={store.patchCanvas}
+            onSetPaletteCategory={store.setPaletteCategory}
+            onSetPaletteName={store.setPaletteByName}
+            onRandomizePalette={store.randomizePalette}
+            onUpdatePaletteColor={store.updatePaletteColor}
+            onTogglePaletteLock={store.togglePaletteLock}
+            onRemovePaletteColor={store.removePaletteColor}
+            onAddPaletteColor={store.addPaletteColor}
+            onExportPalette={handleExportPalette}
+            onImportPalette={handleImportPalette}
+            onPatchPostProcess={store.patchPostProcess}
+            onResetPostProcess={store.resetPostProcess}
+            onChangeExportFormat={setExportFormat}
+            onChangeJpegQuality={setJpegQuality}
+            onChangeExportScale={setExportScale}
+            onChangeWebmDuration={setWebmDuration}
+            onExport={handlePrimaryExport}
+            onCopyImage={handleCopyImage}
+            onCopyText={handleCopyText}
+            onBeginTransaction={store.beginTransaction}
+            onEndTransaction={store.endTransaction}
+          />
+        )}
 
-        {/* Crisp Toast Notification */}
+        {/* Toast Notification */}
         {toast && (
-          <div className="fixed bottom-12 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-[#231919] text-[#FAF5F0] border border-[#8C3B3B] shadow-2xl font-mono text-[11.5px] tracking-wide pointer-events-none">
+          <div className="fixed bottom-11 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-[var(--bg-panel)] text-[var(--text-primary)] border border-[var(--accent)] rounded-[var(--radius-ui)] shadow-2xl font-mono text-[11px] pointer-events-none">
             {toast}
           </div>
         )}

@@ -2,7 +2,9 @@ const { app, BrowserWindow, ipcMain, dialog, clipboard, nativeImage } = require(
 const path = require('path');
 const fs = require('fs');
 
-const isDev = process.argv.includes('--dev') || !app.isPackaged && !fs.existsSync(path.join(__dirname, '..', 'dist', 'index.html'));
+const isDev =
+  process.argv.includes('--dev') ||
+  (!app.isPackaged && !fs.existsSync(path.join(__dirname, '..', 'dist', 'index.html')));
 
 let mainWindow = null;
 
@@ -16,6 +18,8 @@ function getMimeType(filePath) {
       return 'image/jpeg';
     case '.webp':
       return 'image/webp';
+    case '.gif':
+      return 'image/gif';
     case '.bmp':
       return 'image/bmp';
     default:
@@ -25,16 +29,16 @@ function getMimeType(filePath) {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1100,
+    width: 1480,
+    height: 920,
+    minWidth: 1120,
     minHeight: 700,
     frame: false,
     titleBarStyle: 'hidden',
-    backgroundColor: '#EFE6DD',
+    backgroundColor: '#09090B',
     icon: path.join(__dirname, '..', 'build', 'icon.ico'),
     show: false,
-    title: 'GlyphForge — Real-Time ASCII & Bitmap Art Studio',
+    title: 'GlyphForge v2.0 — Multi-Effect ASCII, Shader & Layer Studio',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -92,30 +96,38 @@ ipcMain.handle('window:isMaximized', () => {
   return mainWindow ? mainWindow.isMaximized() : false;
 });
 
-// Native File Dialogs IPC
-ipcMain.handle('dialog:openImage', async () => {
+// Native File Dialogs IPC (supports selecting 1 or multiple images at once)
+ipcMain.handle('dialog:openImage', async (_event, options = {}) => {
+  const allowMultiple = Boolean(options?.multiple);
   const result = await dialog.showOpenDialog(mainWindow, {
-    title: 'Open Image — GlyphForge',
-    properties: ['openFile'],
+    title: allowMultiple ? 'Add Images to Project — GlyphForge' : 'Open Image — GlyphForge',
+    properties: allowMultiple ? ['openFile', 'multiSelections'] : ['openFile'],
     filters: [
-      { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] },
+      { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] },
       { name: 'All Files', extensions: ['*'] },
     ],
   });
 
   if (result.canceled || result.filePaths.length === 0) {
-    return { canceled: true };
+    return { canceled: true, files: [] };
   }
 
-  const filePath = result.filePaths[0];
-  const fileBuffer = await fs.promises.readFile(filePath);
-  const mimeType = getMimeType(filePath);
-  const dataUrl = `data:${mimeType};base64,${fileBuffer.toString('base64')}`;
+  const files = await Promise.all(
+    result.filePaths.map(async (filePath) => {
+      const fileBuffer = await fs.promises.readFile(filePath);
+      const mimeType = getMimeType(filePath);
+      return {
+        fileName: path.basename(filePath),
+        dataUrl: `data:${mimeType};base64,${fileBuffer.toString('base64')}`,
+      };
+    })
+  );
 
   return {
     canceled: false,
-    fileName: path.basename(filePath),
-    dataUrl,
+    fileName: files[0].fileName,
+    dataUrl: files[0].dataUrl,
+    files,
   };
 });
 
@@ -131,32 +143,58 @@ ipcMain.handle('dialog:savePng', async (_event, { defaultName, dataUrl }) => {
   }
 
   const base64Data = dataUrl.replace(/^data:image\/png;base64,/, '');
-  const buffer = Buffer.from(base64Data, 'base64');
-  await fs.promises.writeFile(result.filePath, buffer);
-
+  await fs.promises.writeFile(result.filePath, Buffer.from(base64Data, 'base64'));
   return { canceled: false, filePath: result.filePath };
 });
 
-ipcMain.handle('dialog:saveText', async (_event, { defaultName, content, extension, filterName }) => {
-  const result = await dialog.showSaveDialog(mainWindow, {
-    title: `Export ${filterName} — GlyphForge`,
-    defaultPath: defaultName,
-    filters: [{ name: filterName, extensions: [extension] }],
-  });
+ipcMain.handle(
+  'dialog:saveBinary',
+  async (_event, { defaultName, base64Data, extension, filterName }) => {
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: `Export ${filterName} — GlyphForge`,
+      defaultPath: defaultName,
+      filters: [{ name: filterName, extensions: [extension] }],
+    });
 
-  if (result.canceled || !result.filePath) {
-    return { canceled: true };
+    if (result.canceled || !result.filePath) {
+      return { canceled: true };
+    }
+
+    const stripped = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+    await fs.promises.writeFile(result.filePath, Buffer.from(stripped, 'base64'));
+    return { canceled: false, filePath: result.filePath };
   }
+);
 
-  await fs.promises.writeFile(result.filePath, content, 'utf-8');
-  return { canceled: false, filePath: result.filePath };
-});
+ipcMain.handle(
+  'dialog:saveText',
+  async (_event, { defaultName, content, extension, filterName }) => {
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: `Export ${filterName} — GlyphForge`,
+      defaultPath: defaultName,
+      filters: [{ name: filterName, extensions: [extension] }],
+    });
 
-ipcMain.handle('dialog:loadJson', async () => {
+    if (result.canceled || !result.filePath) {
+      return { canceled: true };
+    }
+
+    await fs.promises.writeFile(result.filePath, content, 'utf-8');
+    return { canceled: false, filePath: result.filePath };
+  }
+);
+
+ipcMain.handle('dialog:loadJson', async (_event, options = {}) => {
+  const isProject = options?.kind === 'project';
   const result = await dialog.showOpenDialog(mainWindow, {
-    title: 'Import Palette JSON — GlyphForge',
+    title: isProject ? 'Open GlyphForge Project (.gforge)' : 'Import JSON — GlyphForge',
     properties: ['openFile'],
-    filters: [{ name: 'JSON Palette', extensions: ['json'] }],
+    filters: isProject
+      ? [
+          { name: 'GlyphForge Project', extensions: ['gforge', 'json'] },
+          { name: 'All Files', extensions: ['*'] },
+        ]
+      : [{ name: 'JSON File', extensions: ['json'] }],
   });
 
   if (result.canceled || result.filePaths.length === 0) {

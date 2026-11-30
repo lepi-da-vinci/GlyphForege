@@ -1,4 +1,4 @@
-import { SampleArtId, SourceImageInfo } from '../types/studio';
+import { ProjectImageAsset, SampleArtId, SourceImageInfo } from '../types/studio';
 
 export interface SampleArtOption {
   id: SampleArtId;
@@ -13,6 +13,47 @@ export const SAMPLE_ART_OPTIONS: SampleArtOption[] = [
 ];
 
 const cachedSamples = new Map<SampleArtId, SourceImageInfo>();
+const cachedThumbs = new Map<SampleArtId, string>();
+
+export function createThumbnailDataUrl(
+  image: HTMLImageElement | HTMLCanvasElement,
+  maxSize = 96
+): string {
+  const w = image instanceof HTMLImageElement ? image.naturalWidth || image.width : image.width;
+  const h = image instanceof HTMLImageElement ? image.naturalHeight || image.height : image.height;
+  const scale = Math.min(1, maxSize / Math.max(1, w, h));
+  const tw = Math.max(1, Math.round(w * scale));
+  const th = Math.max(1, Math.round(h * scale));
+  const c = document.createElement('canvas');
+  c.width = tw;
+  c.height = th;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, 0, 0, tw, th);
+  }
+  return c.toDataURL('image/png');
+}
+
+export function createSampleAsset(id: SampleArtId, assetId?: string): ProjectImageAsset {
+  const sample = getSampleArtwork(id);
+  let thumb = cachedThumbs.get(id);
+  if (!thumb) {
+    thumb = createThumbnailDataUrl(sample.image, 96);
+    cachedThumbs.set(id, thumb);
+  }
+  return {
+    id: assetId ?? `sample-${id}`,
+    kind: 'sample',
+    sampleId: id,
+    name: sample.name,
+    width: sample.width,
+    height: sample.height,
+    thumbnailUrl: thumb,
+    image: sample.image,
+  };
+}
 
 /**
  * Generates high-contrast procedural chiaroscuro artworks (512 x 676 px)

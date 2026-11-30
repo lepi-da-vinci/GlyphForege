@@ -1,42 +1,37 @@
 import {
-  CharacterCategoryId,
-  CharacterSetPreset,
-  FilterConfig,
+  AdjustmentConfig,
+  BlendMode,
+  CanvasConfig,
+  ColorConfig,
+  EffectLayer,
+  EffectSettingsMap,
+  EffectType,
+  LayerTransform,
   PaletteCategoryId,
   PaletteColorItem,
   PalettePreset,
-  PresetCategoryId,
-  StudioConfig,
-  StudioPreset,
+  PostProcessConfig,
+  StudioDocument,
+  StudioPresetDefinition,
 } from '../types/studio';
 
-export const DEFAULT_FILTERS: FilterConfig = {
-  brightness: 0,
-  contrast: 0,
-  saturation: 0,
-  vibrance: 0,
-  highlights: 0,
-  shadows: 0,
-  blur: 0,
-  sharpen: 0,
-  noise: 0,
-  noiseSeed: 1337,
+export const DEFAULT_LAYER_TRANSFORM: LayerTransform = {
+  offsetX: 0,
+  offsetY: 0,
+  scale: 100,
+  rotation: 0,
+  fit: 'contain',
 };
 
-export const PRESET_CATEGORIES: PresetCategoryId[] = [
-  'Gothic Dark',
-  'Cyber Terminal',
-  'Retro Pastel',
-  'Monochrome',
-];
-
-export const CHARACTER_CATEGORIES: CharacterCategoryId[] = [
-  'All',
-  'Symbols',
-  'Numbers',
-  'Blocks',
-  'Slashes & Dashes',
-  'Alphabetic',
+export const BLEND_MODE_OPTIONS: { value: BlendMode; label: string }[] = [
+  { value: 'source-over', label: 'Normal' },
+  { value: 'lighten', label: 'Lighten' },
+  { value: 'screen', label: 'Screen' },
+  { value: 'multiply', label: 'Multiply' },
+  { value: 'overlay', label: 'Overlay' },
+  { value: 'color-dodge', label: 'Color Dodge' },
+  { value: 'hard-light', label: 'Hard Light' },
+  { value: 'difference', label: 'Difference' },
 ];
 
 export const PALETTE_CATEGORIES: PaletteCategoryId[] = [
@@ -47,35 +42,7 @@ export const PALETTE_CATEGORIES: PaletteCategoryId[] = [
   'Editorial',
 ];
 
-export const CHARACTER_SETS: CharacterSetPreset[] = [
-  // All
-  { category: 'All', name: 'Script Dense', chars: ' .:-=+*#%@$&8BMW' },
-  { category: 'All', name: 'Classic Extended', chars: ' .\'`^",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$' },
-  { category: 'All', name: 'Minimal', chars: ' .oO@' },
-  // Symbols
-  { category: 'Symbols', name: 'Arcane Sigils', chars: ' .:+*#%@&$' },
-  { category: 'Symbols', name: 'Minimal Dots', chars: ' .oO@' },
-  { category: 'Symbols', name: 'Starlight', chars: ' .·:*+xX✦#' },
-  // Numbers
-  { category: 'Numbers', name: 'Decimal 0-9', chars: ' 0123456789' },
-  { category: 'Numbers', name: 'Binary Matrix', chars: ' 01' },
-  { category: 'Numbers', name: 'Hex Code', chars: ' 0123456789ABCDEF' },
-  // Blocks
-  { category: 'Blocks', name: 'Shade Ramp', chars: ' ░▒▓█' },
-  { category: 'Blocks', name: 'Geometric', chars: ' ·▪▫■█' },
-  { category: 'Blocks', name: 'Half Blocks', chars: ' ░▄▀▓█' },
-  // Slashes & Dashes
-  { category: 'Slashes & Dashes', name: 'Slashes & Cross', chars: ' .-_/\\|+xX#' },
-  { category: 'Slashes & Dashes', name: 'Scanlines', chars: ' -_=+/' },
-  { category: 'Slashes & Dashes', name: 'Hatching', chars: ' .-~:/\\|#' },
-  // Alphabetic
-  { category: 'Alphabetic', name: 'Gothic Mix', chars: ' .ilrtvxzhHM' },
-  { category: 'Alphabetic', name: 'Upper Weight', chars: ' .ILTVXZHMNW' },
-  { category: 'Alphabetic', name: 'Whisper', chars: ' .acemorsvwx#' },
-];
-
 export const COLOR_PALETTES: PalettePreset[] = [
-  // Gothic
   {
     category: 'Gothic',
     name: 'Bone & Reliquary',
@@ -91,7 +58,6 @@ export const COLOR_PALETTES: PalettePreset[] = [
     name: 'Violet Knight',
     colors: ['#181026', '#3A1E4D', '#6E2E5C', '#A64D6D', '#D995A3', '#F5E4EC'],
   },
-  // Cyber
   {
     category: 'Cyber',
     name: 'Phosphor Assassin',
@@ -107,7 +73,6 @@ export const COLOR_PALETTES: PalettePreset[] = [
     name: 'Crimson Matrix',
     colors: ['#160B1E', '#3D1538', '#8F1D47', '#E63964', '#38D9D6', '#F4F7FA'],
   },
-  // Pastel
   {
     category: 'Pastel',
     name: 'Rose Parchment',
@@ -119,27 +84,15 @@ export const COLOR_PALETTES: PalettePreset[] = [
     colors: ['#241C3B', '#543C78', '#9863A8', '#E68A9E', '#F7C2A6', '#F5F0E6'],
   },
   {
-    category: 'Pastel',
-    name: 'Sunbleached Arcade',
-    colors: ['#2A2B3D', '#52658C', '#70B2A8', '#D4C28E', '#F0A88C', '#FAF3E8'],
-  },
-  // Monochrome
-  {
     category: 'Monochrome',
     name: 'Silver Engraving',
     colors: ['#1C1C1E', '#48484D', '#7C7C82', '#B4B4BC', '#E2E2E8', '#FFFFFF'],
   },
   {
     category: 'Monochrome',
-    name: 'Warm Sepia Ink',
-    colors: ['#1F1712', '#4C392C', '#7F624D', '#B5967B', '#DEC9B2', '#FAF3E8'],
-  },
-  {
-    category: 'Monochrome',
     name: 'Terminal Amber',
     colors: ['#1F1206', '#59330A', '#9E5C0F', '#E08F14', '#FFC44D', '#FFF1C2'],
   },
-  // Editorial
   {
     category: 'Editorial',
     name: 'Studio AAA Gold',
@@ -152,353 +105,10 @@ export const COLOR_PALETTES: PalettePreset[] = [
   },
 ];
 
-export const STUDIO_PRESETS: StudioPreset[] = [
-  // Gothic Dark
-  {
-    name: 'Script Slayer',
-    category: 'Gothic Dark',
-    ascii: {
-      depth: 28,
-      characterCategory: 'All',
-      characterSetName: 'Script Dense',
-      characterSet: ' .:-=+*#%@$&8BMW',
-      characterOffset: 0,
-      fontStyle: 'Regular',
-      usePalette: true,
-      transparentBackground: false,
-      backgroundColor: '#050405',
-      glow: 24,
-    },
-    color: {
-      paletteCategory: 'Editorial',
-      paletteName: 'Studio AAA Gold',
-      colorDepth: 6,
-      quantizeMode: 'luminance',
-    },
-    filters: {
-      brightness: 6,
-      contrast: 22,
-      highlights: 14,
-      shadows: -8,
-      sharpen: 18,
-    },
-  },
-  {
-    name: 'Crimson Catacomb',
-    category: 'Gothic Dark',
-    ascii: {
-      depth: 36,
-      characterCategory: 'Slashes & Dashes',
-      characterSetName: 'Slashes & Cross',
-      characterSet: ' .-_/\\|+xX#',
-      characterOffset: 0,
-      fontStyle: 'Bold',
-      usePalette: true,
-      transparentBackground: false,
-      backgroundColor: '#090406',
-      glow: 16,
-    },
-    color: {
-      paletteCategory: 'Gothic',
-      paletteName: 'Crimson Catacomb',
-      colorDepth: 6,
-      quantizeMode: 'luminance',
-    },
-    filters: {
-      brightness: 4,
-      contrast: 30,
-      sharpen: 24,
-      shadows: -12,
-    },
-  },
-  {
-    name: 'Obsidian Reliquary',
-    category: 'Gothic Dark',
-    ascii: {
-      depth: 44,
-      characterCategory: 'Symbols',
-      characterSetName: 'Arcane Sigils',
-      characterSet: ' .:+*#%@&$',
-      characterOffset: 1,
-      fontStyle: 'Regular',
-      usePalette: true,
-      transparentBackground: false,
-      backgroundColor: '#07050B',
-      glow: 12,
-    },
-    color: {
-      paletteCategory: 'Gothic',
-      paletteName: 'Violet Knight',
-      colorDepth: 6,
-      quantizeMode: 'luminance',
-    },
-    filters: {
-      brightness: 8,
-      contrast: 26,
-      highlights: 18,
-      sharpen: 14,
-    },
-  },
-
-  // Cyber Terminal
-  {
-    name: 'Phosphor Assassin',
-    category: 'Cyber Terminal',
-    ascii: {
-      depth: 30,
-      characterCategory: 'Slashes & Dashes',
-      characterSetName: 'Scanlines',
-      characterSet: ' -_=+/',
-      characterOffset: 0,
-      fontStyle: 'Bold',
-      usePalette: true,
-      transparentBackground: false,
-      backgroundColor: '#130A3B',
-      glow: 32,
-    },
-    color: {
-      paletteCategory: 'Cyber',
-      paletteName: 'Phosphor Assassin',
-      colorDepth: 6,
-      quantizeMode: 'euclidean',
-    },
-    filters: {
-      brightness: 10,
-      contrast: 34,
-      saturation: 25,
-      sharpen: 28,
-    },
-  },
-  {
-    name: 'Neon Acid Grid',
-    category: 'Cyber Terminal',
-    ascii: {
-      depth: 26,
-      characterCategory: 'Numbers',
-      characterSetName: 'Decimal 0-9',
-      characterSet: ' 0123456789',
-      characterOffset: 0,
-      fontStyle: 'Pixel Mono',
-      usePalette: true,
-      transparentBackground: false,
-      backgroundColor: '#060A17',
-      glow: 36,
-    },
-    color: {
-      paletteCategory: 'Cyber',
-      paletteName: 'Neon Acid Grid',
-      colorDepth: 6,
-      quantizeMode: 'luminance',
-    },
-    filters: {
-      brightness: 8,
-      contrast: 28,
-      vibrance: 30,
-      sharpen: 20,
-    },
-  },
-  {
-    name: 'CRT Overdrive',
-    category: 'Cyber Terminal',
-    ascii: {
-      depth: 38,
-      characterCategory: 'Blocks',
-      characterSetName: 'Shade Ramp',
-      characterSet: ' ░▒▓█',
-      characterOffset: 0,
-      fontStyle: 'Regular',
-      usePalette: true,
-      transparentBackground: false,
-      backgroundColor: '#0B0612',
-      glow: 26,
-    },
-    color: {
-      paletteCategory: 'Cyber',
-      paletteName: 'Crimson Matrix',
-      colorDepth: 6,
-      quantizeMode: 'luminance',
-    },
-    filters: {
-      brightness: 5,
-      contrast: 36,
-      noise: 12,
-      sharpen: 15,
-    },
-  },
-
-  // Retro Pastel
-  {
-    name: 'Rose Parchment',
-    category: 'Retro Pastel',
-    ascii: {
-      depth: 24,
-      characterCategory: 'Alphabetic',
-      characterSetName: 'Gothic Mix',
-      characterSet: ' .ilrtvxzhHM',
-      characterOffset: 0,
-      fontStyle: 'Italic',
-      usePalette: true,
-      transparentBackground: false,
-      backgroundColor: '#191117',
-      glow: 10,
-    },
-    color: {
-      paletteCategory: 'Pastel',
-      paletteName: 'Rose Parchment',
-      colorDepth: 6,
-      quantizeMode: 'luminance',
-    },
-    filters: {
-      brightness: 10,
-      contrast: 12,
-      highlights: 12,
-      shadows: 8,
-    },
-  },
-  {
-    name: 'Vapor Dusk',
-    category: 'Retro Pastel',
-    ascii: {
-      depth: 32,
-      characterCategory: 'Symbols',
-      characterSetName: 'Minimal Dots',
-      characterSet: ' .oO@',
-      characterOffset: 0,
-      fontStyle: 'Regular',
-      usePalette: true,
-      transparentBackground: false,
-      backgroundColor: '#140F24',
-      glow: 28,
-    },
-    color: {
-      paletteCategory: 'Pastel',
-      paletteName: 'Vapor Dusk',
-      colorDepth: 6,
-      quantizeMode: 'luminance',
-    },
-    filters: {
-      brightness: 8,
-      contrast: 18,
-      vibrance: 24,
-    },
-  },
-  {
-    name: 'Sunbleached Arcade',
-    category: 'Retro Pastel',
-    ascii: {
-      depth: 22,
-      characterCategory: 'Blocks',
-      characterSetName: 'Geometric',
-      characterSet: ' ·▪▫■█',
-      characterOffset: 0,
-      fontStyle: 'Bold',
-      usePalette: true,
-      transparentBackground: false,
-      backgroundColor: '#161822',
-      glow: 8,
-    },
-    color: {
-      paletteCategory: 'Pastel',
-      paletteName: 'Sunbleached Arcade',
-      colorDepth: 6,
-      quantizeMode: 'luminance',
-    },
-    filters: {
-      brightness: 6,
-      contrast: 16,
-      noise: 10,
-    },
-  },
-
-  // Monochrome
-  {
-    name: 'Silver Engraving',
-    category: 'Monochrome',
-    ascii: {
-      depth: 48,
-      characterCategory: 'All',
-      characterSetName: 'Classic Extended',
-      characterSet: ' .\'`^",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$',
-      characterOffset: 0,
-      fontStyle: 'Regular',
-      usePalette: true,
-      transparentBackground: false,
-      backgroundColor: '#050506',
-      glow: 8,
-    },
-    color: {
-      paletteCategory: 'Monochrome',
-      paletteName: 'Silver Engraving',
-      colorDepth: 6,
-      quantizeMode: 'luminance',
-    },
-    filters: {
-      brightness: 4,
-      contrast: 32,
-      sharpen: 30,
-      highlights: 16,
-    },
-  },
-  {
-    name: 'Brutalist Ink',
-    category: 'Monochrome',
-    ascii: {
-      depth: 26,
-      characterCategory: 'All',
-      characterSetName: 'Script Dense',
-      characterSet: ' .:-=+*#%@$&8BMW',
-      characterOffset: 0,
-      fontStyle: 'Bold',
-      usePalette: true,
-      transparentBackground: false,
-      backgroundColor: '#080605',
-      glow: 0,
-    },
-    color: {
-      paletteCategory: 'Monochrome',
-      paletteName: 'Warm Sepia Ink',
-      colorDepth: 5,
-      quantizeMode: 'luminance',
-    },
-    filters: {
-      brightness: 2,
-      contrast: 45,
-      sharpen: 35,
-    },
-  },
-  {
-    name: 'Terminal Amber',
-    category: 'Monochrome',
-    ascii: {
-      depth: 34,
-      characterCategory: 'Numbers',
-      characterSetName: 'Hex Code',
-      characterSet: ' 0123456789ABCDEF',
-      characterOffset: 0,
-      fontStyle: 'Pixel Mono',
-      usePalette: true,
-      transparentBackground: false,
-      backgroundColor: '#0C0702',
-      glow: 40,
-    },
-    color: {
-      paletteCategory: 'Monochrome',
-      paletteName: 'Terminal Amber',
-      colorDepth: 6,
-      quantizeMode: 'luminance',
-    },
-    filters: {
-      brightness: 6,
-      contrast: 26,
-      sharpen: 16,
-    },
-  },
-];
-
-let colorIdCounter = 1;
+let colorIdSeq = 1;
 export function createPaletteItems(hexes: string[]): PaletteColorItem[] {
   return hexes.map((hex) => ({
-    id: `clr-${colorIdCounter++}-${hex.slice(1)}`,
+    id: `c-${colorIdSeq++}-${hex.replace('#', '')}`,
     hex: hex.toUpperCase(),
     locked: false,
   }));
@@ -508,43 +118,595 @@ export function findPaletteByName(name: string): PalettePreset {
   return COLOR_PALETTES.find((p) => p.name === name) ?? COLOR_PALETTES[0];
 }
 
-export function buildConfigFromPreset(
-  preset: StudioPreset,
-  preserveInject = false,
-  currentInject = ''
-): StudioConfig {
-  const palette = findPaletteByName(preset.color.paletteName);
-  const items = createPaletteItems(palette.colors);
+export const DEFAULT_ADJUSTMENTS: AdjustmentConfig = {
+  brightness: 0,
+  contrast: 0,
+  saturation: 0,
+  hueRotation: 0,
+  gamma: 1.0,
+  sharpness: 0,
+  highlights: 0,
+  shadows: 0,
+  blur: 0,
+  noise: 0,
+  noiseSeed: 1337,
+};
+
+export function createDefaultColorConfig(
+  overrides?: Partial<ColorConfig>
+): ColorConfig {
+  const pal = findPaletteByName(overrides?.paletteName ?? 'Studio AAA Gold');
+  const items = overrides?.colors ?? createPaletteItems(pal.colors);
   return {
-    presetCategory: preset.category,
-    presetName: preset.name,
-    ascii: {
-      depth: preset.ascii.depth ?? 28,
-      characterCategory: preset.ascii.characterCategory ?? 'All',
-      characterSetName: preset.ascii.characterSetName ?? 'Script Dense',
-      characterSet: preset.ascii.characterSet ?? ' .:-=+*#%@$&8BMW',
-      injectCharacters: preserveInject ? currentInject : (preset.ascii.injectCharacters ?? ''),
-      characterOffset: preset.ascii.characterOffset ?? 0,
-      fontStyle: preset.ascii.fontStyle ?? 'Regular',
-      usePalette: preset.ascii.usePalette ?? true,
-      transparentBackground: preset.ascii.transparentBackground ?? false,
-      backgroundColor: preset.ascii.backgroundColor ?? '#050405',
-      glow: preset.ascii.glow ?? 16,
-    },
-    color: {
-      paletteCategory: palette.category,
-      paletteName: palette.name,
-      colors: items,
-      colorDepth: Math.min(items.length, preset.color.colorDepth ?? items.length),
-      quantizeMode: preset.color.quantizeMode ?? 'luminance',
-    },
-    filters: {
-      ...DEFAULT_FILTERS,
-      ...preset.filters,
-    },
+    mode: 'original',
+    intensity: 1.1,
+    bgCellFill: false,
+    tintColor: '#00FF66',
+    duotoneShadow: '#1A1125',
+    duotoneHighlight: '#F7DFCE',
+    paletteCategory: pal.category,
+    paletteName: pal.name,
+    colors: items,
+    colorDepth: items.length,
+    quantizeMode: 'luminance',
+    ...overrides,
   };
 }
 
-export function getInitialStudioConfig(): StudioConfig {
-  return buildConfigFromPreset(STUDIO_PRESETS[0]);
+export const DEFAULT_POST_PROCESS: PostProcessConfig = {
+  bloom: 0,
+  scanlines: 0,
+  chromaticAberration: 0,
+  vignette: 0,
+  filmGrain: 0,
+};
+
+export const DEFAULT_CANVAS_CONFIG: CanvasConfig = {
+  outputWidth: 0, // Auto match source resolution (scaled up cleanly to >= 768px if small)
+  backgroundColor: '#050507',
+  transparentBackground: false,
+};
+
+export function getDefaultEffectSettings<T extends EffectType>(
+  type: T
+): EffectSettingsMap[T] {
+  const defaults: EffectSettingsMap = {
+    ascii: {
+      scale: 2,
+      spacing: 0,
+      charSetId: 'DETAILED',
+      customChars: ' .:-=+*#%@',
+      injectText: '',
+      charOffset: 0,
+      fontStyle: 'Regular',
+      invertLuminance: false,
+    },
+    dithering: {
+      algorithm: 'bayer8',
+      levels: 4,
+      scale: 2,
+    },
+    halftone: {
+      dotSize: 10,
+      angle: 45,
+      shape: 'circle',
+      cmykMode: false,
+    },
+    'matrix-rain': {
+      cellSize: 14,
+      speed: 1.0,
+      trailLength: 14,
+      density: 0.78,
+    },
+    dots: {
+      dotScale: 10,
+      spacing: 2,
+      minRadius: 0.08,
+      opacityScaling: false,
+    },
+    contour: {
+      levels: 10,
+      lineWidth: 1.5,
+      fillBands: false,
+    },
+    'pixel-sort': {
+      direction: 'horizontal',
+      lowThreshold: 0.22,
+      highThreshold: 0.85,
+      sortBy: 'luminance',
+      reverse: false,
+    },
+    blockify: {
+      blockWidth: 14,
+      blockHeight: 14,
+      gap: 2,
+      cornerRadius: 2,
+    },
+    threshold: {
+      cutoff: 128,
+      softness: 12,
+      levels: 2,
+    },
+    'edge-detection': {
+      threshold: 32,
+      strength: 1.5,
+      invertBg: false,
+    },
+    crosshatch: {
+      cellSize: 10,
+      lineWidth: 1.2,
+      density: 1.0,
+    },
+    'wave-lines': {
+      lineSpacing: 10,
+      amplitude: 10,
+      frequency: 0.12,
+      lineWidth: 1.6,
+      animate: false,
+    },
+    'noise-field': {
+      frequency: 0.02,
+      strength: 28,
+      octaves: 3,
+      animate: false,
+      speed: 1.0,
+    },
+    voronoi: {
+      cellCount: 220,
+      jitter: 0.85,
+      showEdges: true,
+      edgeColor: '#0A0A0D',
+    },
+    vhs: {
+      chromaticShift: 6,
+      jitter: 10,
+      scanlineIntensity: 45,
+      tapeNoise: 28,
+    },
+    braille: {
+      cellSize: 10,
+      threshold: 0.32,
+      invert: false,
+    },
+    thermal: {
+      palette: 'ironbow',
+      sensitivity: 1.15,
+      contourLines: true,
+      invertHeat: false,
+    },
+    'glitch-slice': {
+      sliceCount: 18,
+      maxShift: 42,
+      rgbSplit: 8,
+      animate: true,
+    },
+    stipple: {
+      dotSize: 2.0,
+      density: 1.15,
+      jitter: 0.9,
+      invert: false,
+    },
+    'crt-phosphor': {
+      triadSize: 9,
+      maskStyle: 'aperture',
+      phosphorBoost: 1.25,
+    },
+  };
+  return { ...defaults[type] };
+}
+
+let layerSeq = 1;
+export function createEffectLayer(
+  effectType: EffectType,
+  overrides?: Partial<EffectLayer>
+): EffectLayer {
+  const id = `layer-${layerSeq++}-${Date.now().toString(36)}`;
+  const defaultNameMap: Record<EffectType, string> = {
+    ascii: 'ASCII Layer',
+    dithering: 'Dithering',
+    halftone: 'Halftone',
+    'matrix-rain': 'Matrix Rain',
+    dots: 'LED Dots',
+    contour: 'Contour Lines',
+    'pixel-sort': 'Pixel Sort',
+    blockify: 'Blockify',
+    threshold: 'Threshold',
+    'edge-detection': 'Edge Sobel',
+    crosshatch: 'Crosshatch',
+    'wave-lines': 'Wave Lines',
+    'noise-field': 'Noise Field',
+    voronoi: 'Voronoi Cells',
+    vhs: 'VHS Analog',
+    braille: 'Braille Matrix',
+    thermal: 'Thermal FLIR',
+    'glitch-slice': 'Glitch Slice',
+    stipple: 'Ink Stipple',
+    'crt-phosphor': 'CRT Phosphor',
+  };
+
+  return {
+    id,
+    name: overrides?.name ?? defaultNameMap[effectType],
+    visible: overrides?.visible ?? true,
+    opacity: overrides?.opacity ?? 1,
+    blendMode: overrides?.blendMode ?? 'source-over',
+    sourceAssetId: overrides?.sourceAssetId,
+    transform: {
+      ...DEFAULT_LAYER_TRANSFORM,
+      ...(overrides?.transform ?? {}),
+    },
+    effectType,
+    effectSettings: {
+      ...getDefaultEffectSettings(effectType),
+      ...(overrides?.effectSettings ?? {}),
+    },
+    adjustments: {
+      ...DEFAULT_ADJUSTMENTS,
+      ...(overrides?.adjustments ?? {}),
+    },
+    colorConfig: createDefaultColorConfig(overrides?.colorConfig),
+  };
+}
+
+export const STUDIO_PRESETS: StudioPresetDefinition[] = [
+  {
+    id: 'viral-ascii-block-blend',
+    name: 'Viral ASCII Block Blend',
+    description: '2-Layer ASCII Detailed + Blocks Screen Glow (True Original Color)',
+    isFeatured: true,
+    build: () => {
+      const base = createEffectLayer('ascii', {
+        name: 'ASCII — Detailed',
+        opacity: 1.0,
+        blendMode: 'source-over',
+        effectSettings: {
+          scale: 2,
+          spacing: 0,
+          charSetId: 'DETAILED',
+          fontStyle: 'Regular',
+        },
+        adjustments: { ...DEFAULT_ADJUSTMENTS, contrast: 14, sharpness: 15 },
+        colorConfig: createDefaultColorConfig({
+          mode: 'original',
+          intensity: 1.15,
+        }),
+      });
+      const top = createEffectLayer('ascii', {
+        name: 'ASCII — Block Glow',
+        opacity: 0.85,
+        blendMode: 'screen',
+        effectSettings: {
+          scale: 2,
+          spacing: 0.5,
+          charSetId: 'BLOCKS',
+          fontStyle: 'Regular',
+        },
+        adjustments: { ...DEFAULT_ADJUSTMENTS, contrast: 20, highlights: 12 },
+        colorConfig: createDefaultColorConfig({
+          mode: 'original',
+          intensity: 1.1,
+        }),
+      });
+      return {
+        layers: [base, top],
+        activeLayerId: top.id,
+        canvas: { ...DEFAULT_CANVAS_CONFIG, backgroundColor: '#050507' },
+        postProcess: {
+          ...DEFAULT_POST_PROCESS,
+          bloom: 25,
+          vignette: 15,
+        },
+      };
+    },
+  },
+  {
+    id: 'classic-terminal',
+    name: 'Classic Terminal',
+    description: 'Crisp phosphor green ASCII on CRT scanlines',
+    build: () => {
+      const layer = createEffectLayer('ascii', {
+        name: 'Terminal ASCII',
+        effectSettings: {
+          scale: 2.5,
+          spacing: 0.5,
+          charSetId: 'STANDARD',
+          fontStyle: 'Bold',
+        },
+        adjustments: { ...DEFAULT_ADJUSTMENTS, contrast: 22, sharpness: 18 },
+        colorConfig: createDefaultColorConfig({
+          mode: 'monochrome',
+          tintColor: '#00FF66',
+          intensity: 1.25,
+        }),
+      });
+      return {
+        layers: [layer],
+        activeLayerId: layer.id,
+        canvas: { ...DEFAULT_CANVAS_CONFIG, backgroundColor: '#030A05' },
+        postProcess: {
+          ...DEFAULT_POST_PROCESS,
+          bloom: 30,
+          scanlines: 28,
+          vignette: 22,
+        },
+      };
+    },
+  },
+  {
+    id: 'matrix',
+    name: 'Matrix',
+    description: 'Animated katakana digital rain revealing the portrait',
+    build: () => {
+      const layer = createEffectLayer('matrix-rain', {
+        name: 'Matrix Digital Rain',
+        effectSettings: {
+          cellSize: 13,
+          speed: 1.15,
+          trailLength: 16,
+          density: 0.85,
+        },
+        adjustments: { ...DEFAULT_ADJUSTMENTS, contrast: 20 },
+        colorConfig: createDefaultColorConfig({
+          mode: 'monochrome',
+          tintColor: '#00FF66',
+          intensity: 1.35,
+        }),
+      });
+      return {
+        layers: [layer],
+        activeLayerId: layer.id,
+        canvas: { ...DEFAULT_CANVAS_CONFIG, backgroundColor: '#020804' },
+        postProcess: {
+          ...DEFAULT_POST_PROCESS,
+          bloom: 36,
+          scanlines: 20,
+          vignette: 25,
+        },
+      };
+    },
+  },
+  {
+    id: 'retro-crt',
+    name: 'Retro CRT',
+    description: 'Animated VHS tracking distortion with Bayer dithering',
+    build: () => {
+      const dither = createEffectLayer('dithering', {
+        name: 'Bayer 8×8 Base',
+        effectSettings: { algorithm: 'bayer8', levels: 5, scale: 2 },
+        colorConfig: createDefaultColorConfig({ mode: 'original', intensity: 1.05 }),
+      });
+      const vhs = createEffectLayer('vhs', {
+        name: 'VHS Tracking Pass',
+        opacity: 0.65,
+        blendMode: 'screen',
+        effectSettings: {
+          chromaticShift: 7,
+          jitter: 12,
+          scanlineIntensity: 48,
+          tapeNoise: 30,
+        },
+        colorConfig: createDefaultColorConfig({ mode: 'original', intensity: 1.0 }),
+      });
+      return {
+        layers: [dither, vhs],
+        activeLayerId: vhs.id,
+        canvas: { ...DEFAULT_CANVAS_CONFIG, backgroundColor: '#08060D' },
+        postProcess: {
+          ...DEFAULT_POST_PROCESS,
+          bloom: 18,
+          scanlines: 40,
+          chromaticAberration: 3,
+          vignette: 32,
+          filmGrain: 20,
+        },
+      };
+    },
+  },
+  {
+    id: 'high-detail',
+    name: 'High Detail',
+    description: 'Ultra-fine scale 1.5 true-color ASCII portrait',
+    build: () => {
+      const layer = createEffectLayer('ascii', {
+        name: 'Ultra-Fine ASCII',
+        effectSettings: {
+          scale: 1.5,
+          spacing: 0,
+          charSetId: 'DETAILED',
+          fontStyle: 'Regular',
+        },
+        adjustments: { ...DEFAULT_ADJUSTMENTS, contrast: 15, sharpness: 24 },
+        colorConfig: createDefaultColorConfig({ mode: 'original', intensity: 1.18 }),
+      });
+      return {
+        layers: [layer],
+        activeLayerId: layer.id,
+        canvas: { ...DEFAULT_CANVAS_CONFIG, backgroundColor: '#050506' },
+        postProcess: { ...DEFAULT_POST_PROCESS, bloom: 10 },
+      };
+    },
+  },
+  {
+    id: 'minimal',
+    name: 'Minimal',
+    description: 'Clean airy geometric ASCII in warm duotone',
+    build: () => {
+      const layer = createEffectLayer('ascii', {
+        name: 'Minimal Glyphs',
+        effectSettings: {
+          scale: 3,
+          spacing: 2,
+          charSetId: 'MINIMAL',
+          fontStyle: 'Regular',
+        },
+        adjustments: { ...DEFAULT_ADJUSTMENTS, contrast: 25 },
+        colorConfig: createDefaultColorConfig({
+          mode: 'duotone',
+          duotoneShadow: '#261C24',
+          duotoneHighlight: '#FAF0E6',
+          intensity: 1.1,
+        }),
+      });
+      return {
+        layers: [layer],
+        activeLayerId: layer.id,
+        canvas: { ...DEFAULT_CANVAS_CONFIG, backgroundColor: '#0E0A0D' },
+        postProcess: { ...DEFAULT_POST_PROCESS, vignette: 18 },
+      };
+    },
+  },
+  {
+    id: 'cyberpunk',
+    name: 'Cyberpunk',
+    description: 'Neon Sobel edges blended over Halftone matrix',
+    build: () => {
+      const halftone = createEffectLayer('halftone', {
+        name: 'Halftone Base',
+        effectSettings: { dotSize: 9, angle: 35, shape: 'diamond', cmykMode: false },
+        colorConfig: createDefaultColorConfig({
+          mode: 'palette',
+          paletteCategory: 'Cyber',
+          paletteName: 'Crimson Matrix',
+          intensity: 1.1,
+        }),
+      });
+      const edges = createEffectLayer('edge-detection', {
+        name: 'Neon Sobel Edges',
+        opacity: 0.85,
+        blendMode: 'screen',
+        effectSettings: { threshold: 26, strength: 1.8, invertBg: false },
+        colorConfig: createDefaultColorConfig({
+          mode: 'monochrome',
+          tintColor: '#00F5D4',
+          intensity: 1.4,
+        }),
+      });
+      return {
+        layers: [halftone, edges],
+        activeLayerId: edges.id,
+        canvas: { ...DEFAULT_CANVAS_CONFIG, backgroundColor: '#0A0514' },
+        postProcess: {
+          ...DEFAULT_POST_PROCESS,
+          bloom: 32,
+          chromaticAberration: 4,
+          scanlines: 18,
+          vignette: 22,
+        },
+      };
+    },
+  },
+  {
+    id: 'gothic-engraving',
+    name: 'Gothic Engraving',
+    description: 'Script Slayer bone & gold ASCII layered with ink crosshatch',
+    build: () => {
+      const hatch = createEffectLayer('crosshatch', {
+        name: 'Ink Crosshatch',
+        opacity: 0.72,
+        blendMode: 'source-over',
+        effectSettings: { cellSize: 9, lineWidth: 1.1, density: 1.05 },
+        colorConfig: createDefaultColorConfig({
+          mode: 'palette',
+          paletteCategory: 'Editorial',
+          paletteName: 'Studio AAA Gold',
+          intensity: 1.0,
+        }),
+      });
+      const ascii = createEffectLayer('ascii', {
+        name: 'Reliquary ASCII',
+        opacity: 0.9,
+        blendMode: 'lighten',
+        effectSettings: {
+          scale: 2.5,
+          spacing: 0,
+          charSetId: 'STANDARD',
+          fontStyle: 'Regular',
+        },
+        adjustments: { ...DEFAULT_ADJUSTMENTS, contrast: 24, highlights: 14 },
+        colorConfig: createDefaultColorConfig({
+          mode: 'palette',
+          paletteCategory: 'Editorial',
+          paletteName: 'Studio AAA Gold',
+          intensity: 1.15,
+        }),
+      });
+      return {
+        layers: [hatch, ascii],
+        activeLayerId: ascii.id,
+        canvas: { ...DEFAULT_CANVAS_CONFIG, backgroundColor: '#070505' },
+        postProcess: { ...DEFAULT_POST_PROCESS, bloom: 20, vignette: 24 },
+      };
+    },
+  },
+  {
+    id: 'braille-micro-portrait',
+    name: 'Braille Micro-Portrait',
+    description: '8× sharp Unicode Braille dot matrix layered with subtle CRT Phosphor',
+    build: () => {
+      const crt = createEffectLayer('crt-phosphor', {
+        name: 'CRT Sub-Pixel Base',
+        opacity: 0.4,
+        blendMode: 'source-over',
+        effectSettings: { triadSize: 8, maskStyle: 'aperture', phosphorBoost: 1.2 },
+        colorConfig: createDefaultColorConfig({ mode: 'original', intensity: 1.0 }),
+      });
+      const braille = createEffectLayer('braille', {
+        name: 'Braille Detail',
+        opacity: 1.0,
+        blendMode: 'screen',
+        effectSettings: { cellSize: 10, threshold: 0.28, invert: false },
+        adjustments: { ...DEFAULT_ADJUSTMENTS, contrast: 18, sharpness: 16 },
+        colorConfig: createDefaultColorConfig({ mode: 'original', intensity: 1.2 }),
+      });
+      return {
+        layers: [crt, braille],
+        activeLayerId: braille.id,
+        canvas: { ...DEFAULT_CANVAS_CONFIG, backgroundColor: '#050608' },
+        postProcess: { ...DEFAULT_POST_PROCESS, bloom: 22, vignette: 18 },
+      };
+    },
+  },
+  {
+    id: 'flir-thermal-glitch',
+    name: 'FLIR Thermal Glitch',
+    description: 'Infrared heat-map vision sliced with animated RGB Glitch',
+    build: () => {
+      const thermal = createEffectLayer('thermal', {
+        name: 'FLIR Ironbow',
+        opacity: 1.0,
+        blendMode: 'source-over',
+        effectSettings: {
+          palette: 'ironbow',
+          sensitivity: 1.2,
+          contourLines: true,
+          invertHeat: false,
+        },
+        colorConfig: createDefaultColorConfig({ mode: 'original', intensity: 1.1 }),
+      });
+      const glitch = createEffectLayer('glitch-slice', {
+        name: 'RGB Glitch Tear',
+        opacity: 0.45,
+        blendMode: 'lighten',
+        effectSettings: { sliceCount: 16, maxShift: 36, rgbSplit: 10, animate: true },
+        colorConfig: createDefaultColorConfig({ mode: 'original', intensity: 1.15 }),
+      });
+      return {
+        layers: [thermal, glitch],
+        activeLayerId: thermal.id,
+        canvas: { ...DEFAULT_CANVAS_CONFIG, backgroundColor: '#06030D' },
+        postProcess: { ...DEFAULT_POST_PROCESS, bloom: 24, scanlines: 22, vignette: 20 },
+      };
+    },
+  },
+];
+
+export function buildDocumentFromPreset(preset: StudioPresetDefinition): StudioDocument {
+  return {
+    activePresetName: preset.name,
+    ...preset.build(),
+  };
+}
+
+export function getInitialStudioDocument(): StudioDocument {
+  return buildDocumentFromPreset(STUDIO_PRESETS[0]);
 }

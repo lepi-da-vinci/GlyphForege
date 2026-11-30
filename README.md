@@ -1,70 +1,47 @@
-# GlyphForge — Real-Time Windows ASCII & Bitmap Art Studio
+# GlyphForge v2.0 — Multi-Effect ASCII, Shader & Layer Compositor Studio
 
-> Studio desktop Windows bergaya **Retro-Gothic Cream & Crimson** untuk mengubah gambar apapun menjadi karya **ASCII & Bitmap Art secara real-time di 60 FPS**, terinspirasi dari *Script Slayer (Studio AAA)*.
+> Studio desktop Windows bergaya **Multi-Theme Pro Studio** (*Obsidian Pro*, *Retro Gothic*, *Phosphor CRT*, *Cyber Amber*, *Studio Daylight*) dengan **20 efek visual real-time**, **Photoshop-Style Multi-Project Tabs & Multi-Image Compositor**, **True Original Photo Color**, **Global Post-Processing**, dan **Multi-Format Export (PNG, JPEG, Vector SVG, TXT, WebM)**.
 
 ---
 
 ## Cara Install di Windows (Tanpa CMD / Terminal)
 
-Siapa pun dapat meng-install dan langsung menjalankan **GlyphForge** seperti aplikasi Windows biasa:
-
 1. Buka halaman **[Releases](../../releases/latest)** di repository GitHub ini.
-2. Pilih salah satu file `.exe` sesuai kebutuhan:
-   - **`GlyphForge-Setup-1.0.0.exe` *(Rekomendasi — Installer Standar Windows)***
-     Klik dua kali → pilih folder tujuan → klik **Install**. Otomatis membuat shortcut di **Desktop**, **Start Menu**, dan bisa di-uninstall normal lewat *Windows Settings → Installed Apps*.
-   - **`GlyphForge-Portable-1.0.0.exe` *(Portable — Tanpa Install)***
-     Langsung klik dua kali dan aplikasi langsung terbuka tanpa proses instalasi.
-3. *(Opsional)* Jika Windows SmartScreen menampilkan pesan *"Windows protected your PC"* karena rilis open-source belum ditandatangani sertifikat EV berbayar, klik **More info → Run anyway**.
+2. Pilih salah satu file `.exe`:
+   - **`GlyphForge-Setup-2.0.0.exe` *(Rekomendasi — Installer Standar Windows)*** — Klik dua kali → *Next → Install* (otomatis membuat shortcut Desktop & Start Menu).
+   - **`GlyphForge-Portable-2.0.0.exe` *(Portable — Tanpa Install)*** — Langsung klik dua kali untuk menjalankan aplikasi.
+3. Jika Windows SmartScreen menampilkan *"Windows protected your PC"*, klik **More info → Run anyway**.
 
 ---
 
-## Fitur Utama
+## Fitur Utama v2.0
 
-- **Instant-On Studio**: Dilengkapi 3 karya prosedural bawaan (*Crowned Skull*, *Cyber Hooded*, *Dark Knight*) sehingga langsung dapat dieksplorasi saat dibuka.
-- **Engine 5-Tahap 60 FPS**:
-  - **Pre-Rasterized Offscreen Glyph Atlas + Dirty-Stage Caching** untuk rendering real-time super mulus hingga `Depth 64` (`200 cols`).
-  - **9 Filter Post-Processing Real-Time**: Brightness, Contrast, Saturation, Vibrance, Highlights, Shadows, Edge-Safe Blur, 3×3 Laplacian Sharpen, dan Deterministic Seeded Noise.
-  - **Inject Characters**: Sisipkan teks/watermark custom secara dinamis ke area terang gambar.
-  - **Phosphor Glow**: Efek cahaya retro lembut pada karakter ASCII.
-- **Manajemen Palet Warna Lengkap**: 14 palet terkurasi, color picker & hex editor, kunci warna (*Lock*), *Color Depth*, pilihan mode *Luminance* vs *Nearest RGB*, serta Import/Export `.json`.
-- **Viewport Interaktif**: Cursor-centered zoom (`5%–800%`), pan (`Drag` / `Space+Drag`), Drag-and-Drop gambar (`.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`), **Split Compare (Original vs ASCII)**, dan **Undo/Redo 50 langkah**.
-- **Export Lossless & Native Clipboard**: Export High-Res **PNG** (mendukung transparent background), **TXT** raw ASCII, **SVG Vector**, serta salin langsung ke Clipboard Windows (`Ctrl+C`).
-
----
-
-## Pintasan Keyboard (Shortcuts)
-
-| Shortcut | Aksi |
-| :--- | :--- |
-| `Ctrl + O` | Buka gambar dari komputer |
-| `Ctrl + S` | Export High-Res PNG |
-| `Ctrl + Shift + E` | Export Raw ASCII (`.txt`) |
-| `Ctrl + C` | Copy PNG ke Clipboard Windows |
-| `Ctrl + Z` / `Ctrl + Y` | Undo / Redo |
-| `F` / `Ctrl + 0` | Fit artwork ke layar |
-| `1` / `Ctrl + 1` | Zoom 100% |
-| `+` / `-` / Scroll Wheel | Zoom In / Zoom Out |
-| `Space + Drag` | Geser (Pan) kanvas |
-| `\` | Toggle Split Compare (Original vs ASCII) |
-| `R` | Acak Preset |
+- **5 Tema Studio Instan**: *Obsidian Pro* (default pitch-black), *Retro Gothic* (cream & crimson), *Phosphor CRT* (Matrix green), *Cyber Amber*, dan *Studio Daylight*.
+- **Photoshop-Style Multi-Project Tabs & Multi-Image Media Bin**:
+  - Buka banyak project/gambar sekaligus di **Document Tab Bar** (masing-masing dengan Undo/Redo 50 langkah & Zoom/Pan independen—editan tidak pernah hilang!).
+  - Masukkan **banyak gambar dalam 1 project** lewat panel *Project Media*, tumpuk sebagai layer terpisah dengan thumbnail ala Photoshop, dan atur posisi/skala/rotasi tiap gambar lewat *Layer Transform*.
+  - Simpan & buka kembali project penuh (termasuk semua gambar & layer) sebagai file **`.gforge`**.
+- **20 Efek Visual Real-Time Modular**:
+  `ASCII`, `Braille`, `Dithering` (Bayer 4×4 / 8×8 / Floyd-Steinberg), `Halftone` (termasuk CMYK 4-plate), `CRT Phosphor` (Aperture Grille / Slot / Shadow Mask), `Matrix Rain` *(Animated)*, `Dots`, `Stipple`, `Contour`, `Pixel Sort`, `Glitch Slice` *(Animated)*, `Thermal` (FLIR Ironbow/Predator/Arctic/Toxic), `Blockify`, `Threshold`, `Edge Detection` (Sobel), `Crosshatch`, `Wave Lines`, `Noise Field`, `Voronoi`, dan `VHS` *(Animated)*.
+- **Multi-Layer Blend Compositor Bawaan**: Tumpuk layer dengan 8 Blend Modes (`Normal`, `Lighten`, `Screen`, `Multiply`, `Overlay`, `Color Dodge`, `Hard Light`, `Difference`), per-layer opacity, visibility, duplikat, dan reorder—termasuk tombol 1-klik **Viral ASCII Block Blend** serta **10 Preset Multi-Layer** + Custom JSON Presets.
+- **5 Mode Warna & 10 Adjustments**: `Original` (+ `Intensity 0.0–2.5` & `Background Cell Fill`), `Palette` (Lock + JSON I/O), `Duotone`, `Monochrome`, `Inverted`, serta `Brightness`, `Contrast`, `Saturation`, `Hue Rotation`, `Gamma`, `Sharpness`, `Highlights`, `Shadows`, `Blur`, `Noise`.
+- **Global Post-Processing & Multi-Format Export**: `Bloom / Glow`, `CRT Scanlines`, `Chromatic Aberration`, `Vignette`, `Film Grain`, serta export **PNG**, **JPEG**, **True Vector SVG**, **TXT**, dan **WebM Loop Recorder (`3–10s`)**.
 
 ---
 
-## Pengembangan & Build Manual (Untuk Developer)
-
-Persyaratan: **Node.js 20+** di Windows.
+## Pengembangan & Build Manual
 
 ```powershell
-# 1. Install dependencies
+# Install dependencies
 npm install
 
-# 2. Jalankan mode development (Vite + Electron)
+# Jalankan mode development (Vite HMR + jendela desktop Electron)
 npm run dev
 
-# 3. Jalankan unit tests & typecheck
+# Typecheck & Unit Tests
 npm run typecheck
 npm test
 
-# 4. Build Installer Windows (.exe) & Portable (.exe) ke folder release/
+# Build Installer Windows (.exe) & Portable (.exe) ke folder release/
 npm run dist:win
 ```

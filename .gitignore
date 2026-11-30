@@ -11,5 +11,7 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
-# Local reference media (not part of app source)
+# Local prompt specifications & reference media (do not push)
+spesifikasi_prompt_agent_windows_ascii_art_studio.md
+update_prompt_agent_v2_0_multi_effect_layer_studio.md
 WhatsApp Video*.mp4

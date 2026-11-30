@@ -14,10 +14,11 @@ contextBridge.exposeInMainWorld('glyphForgeAPI', {
     },
   },
   dialog: {
-    openImage: () => ipcRenderer.invoke('dialog:openImage'),
+    openImage: (options) => ipcRenderer.invoke('dialog:openImage', options),
     savePng: (payload) => ipcRenderer.invoke('dialog:savePng', payload),
+    saveBinary: (payload) => ipcRenderer.invoke('dialog:saveBinary', payload),
     saveText: (payload) => ipcRenderer.invoke('dialog:saveText', payload),
-    loadJson: () => ipcRenderer.invoke('dialog:loadJson'),
+    loadJson: (options) => ipcRenderer.invoke('dialog:loadJson', options),
   },
   clipboard: {
     copyPng: (dataUrl) => ipcRenderer.invoke('clipboard:copyPng', dataUrl),
